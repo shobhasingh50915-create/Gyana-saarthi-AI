@@ -1,0 +1,17 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+pydantic
+python-dotenv
+python-multipart
+pymupdf
+python-docx
+python-pptx
+passlib[bcrypt]
+bcrypt==4.0.1
+python-jose[cryptography]
+streamlit
+requests
+pandas
+plotly
+pytest
