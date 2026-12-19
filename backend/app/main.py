@@ -1,7 +1,11 @@
 from fastapi import FastAPI
+from backend.app.database import engine, Base
+from backend.app import models
 
-app = FastAPI(title='OStat Learn API')
+Base.metadata.create_all(bind=engine)
 
-@app.get('/health')
+app = FastAPI(title="OStat Learn API")
+
+@app.get("/health")
 def health():
-    return {'status': 'ok'}
+    return {"status": "ok", "database": "connected"}
