@@ -2,6 +2,15 @@
 from datetime import datetime
 from typing import List, Optional
 
+class UserCreate(BaseModel):
+    username: str
+    password: str
+
+class TokenOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    username: str
+
 class DocumentOut(BaseModel):
     id: int
     title: str

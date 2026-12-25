@@ -15,6 +15,35 @@ try:
 except Exception:
     st.sidebar.error("Backend is not running")
 
+# Sidebar Authentication
+st.sidebar.header("Learner Account")
+if "auth_user" not in st.session_state:
+    st.session_state["auth_user"] = None
+    st.session_state["auth_token"] = None
+
+if st.session_state["auth_user"]:
+    st.sidebar.info(f"Signed in as **{st.session_state['auth_user']}**")
+    if st.sidebar.button("Logout"):
+        st.session_state["auth_user"] = None
+        st.session_state["auth_token"] = None
+        st.rerun()
+else:
+    auth_mode = st.sidebar.radio("Action", ["Login", "Sign Up"], horizontal=True)
+    username_in = st.sidebar.text_input("Username")
+    password_in = st.sidebar.text_input("Password", type="password")
+    if st.sidebar.button(auth_mode, type="primary"):
+        endpoint = "/auth/login" if auth_mode == "Login" else "/auth/signup"
+        res = requests.post(f"{API_URL}{endpoint}", json={"username": username_in, "password": password_in})
+        if res.status_code == 200:
+            data = res.json()
+            st.session_state["auth_user"] = data["username"]
+            st.session_state["auth_token"] = data["access_token"]
+            st.rerun()
+        else:
+            st.sidebar.error(res.json().get("detail", "Authentication failed"))
+    st.warning("Please sign in or create an account in the left sidebar to access modules and quizzes.")
+    st.stop()
+
 tab1, tab2, tab3 = st.tabs([
     "India Statistical System Modules",
     "Upload Custom Document",
