@@ -1,4 +1,4 @@
-﻿# Jñāna Sārathi AI
+﻿# Gyana Saarthi
 
 An AI-powered learning and assessment companion tailored for India's Official Statistical System.
 
