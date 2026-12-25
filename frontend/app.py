@@ -3,7 +3,7 @@ import streamlit as st
 
 API_URL = "http://localhost:8000"
 
-st.title("OStat Learn")
+st.title("Gyana Saarthi")
 st.caption("AI learning platform for India's Official Statistical System")
 
 try:

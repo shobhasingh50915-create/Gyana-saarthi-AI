@@ -5,7 +5,7 @@ from backend.app.routers import documents, questions
 
 Base.metadata.create_all(bind=engine)
 
-app = FastAPI(title="OStat Learn API")
+app = FastAPI(title="Gyana Saarthi API")
 app.include_router(documents.router)
 app.include_router(questions.router)
 
