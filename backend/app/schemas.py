@@ -16,6 +16,11 @@ class QuestionGenerateRequest(BaseModel):
     num_questions: int = 5
     difficulty: str = "medium"
 
+class ModuleGenerateRequest(BaseModel):
+    module_key: str
+    num_questions: int = 5
+    difficulty: str = "medium"
+
 class QuestionOut(BaseModel):
     id: int
     document_id: Optional[int]
