@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Text, ForeignKey, DateTime
+﻿from sqlalchemy import Column, Integer, String, Text, Float, ForeignKey, DateTime
 from datetime import datetime
 from backend.app.database import Base
 
@@ -27,3 +27,14 @@ class Question(Base):
     options_json = Column(Text, nullable=False)
     correct_answer = Column(String, nullable=False)
     explanation = Column(Text, nullable=True)
+
+class QuizAttempt(Base):
+    __tablename__ = "quiz_attempts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    topic = Column(String, nullable=False)
+    difficulty = Column(String, default="medium")
+    score = Column(Integer, nullable=False)
+    total_questions = Column(Integer, nullable=False)
+    accuracy = Column(Float, nullable=False)
+    attempted_at = Column(DateTime, default=datetime.utcnow)

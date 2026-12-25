@@ -1,4 +1,6 @@
 ﻿import requests
+import pandas as pd
+import plotly.express as px
 import streamlit as st
 
 API_URL = "http://localhost:8000"
@@ -13,7 +15,11 @@ try:
 except Exception:
     st.sidebar.error("Backend is not running")
 
-tab1, tab2 = st.tabs(["India Statistical System Modules", "Upload Custom Document"])
+tab1, tab2, tab3 = st.tabs([
+    "India Statistical System Modules",
+    "Upload Custom Document",
+    "Progress & Analytics",
+])
 
 with tab1:
     st.header("Core Statistical Modules")
@@ -47,20 +53,46 @@ with tab1:
                 )
                 if res.status_code == 200:
                     st.session_state["latest_module_qs"] = res.json()
+                    st.session_state["latest_module_topic"] = chosen_mod["title"]
+                    st.session_state["latest_module_diff"] = m_diff
                     st.success("Assessment ready!")
                 else:
                     st.error(res.json().get("detail", "Failed to generate assessment"))
 
         if "latest_module_qs" in st.session_state:
+            qs = st.session_state["latest_module_qs"]
             st.subheader("Module Practice Quiz")
-            for idx, q in enumerate(st.session_state["latest_module_qs"], start=1):
+            correct_count = 0
+            answered_count = 0
+
+            for idx, q in enumerate(qs, start=1):
                 st.markdown(f"**Q{idx}. {q['question_text']}**")
                 ans = st.radio("Select option:", q["options"], key=f"mod_q_{q['id']}", index=None)
                 if ans:
+                    answered_count += 1
                     if ans == q["correct_answer"]:
+                        correct_count += 1
                         st.success(f"Correct! {q['explanation']}")
                     else:
                         st.error(f"Incorrect. Correct answer: {q['correct_answer']}. {q['explanation']}")
+
+            if answered_count > 0:
+                st.divider()
+                st.write(f"**Current Score:** {correct_count} / {len(qs)}")
+                if st.button("Save Score to Progress Dashboard"):
+                    save_res = requests.post(
+                        f"{API_URL}/analytics/attempts",
+                        json={
+                            "topic": st.session_state.get("latest_module_topic", chosen_mod["title"]),
+                            "difficulty": st.session_state.get("latest_module_diff", "medium"),
+                            "score": correct_count,
+                            "total_questions": len(qs),
+                        },
+                    )
+                    if save_res.status_code == 200:
+                        st.success("Score saved! Check the Progress & Analytics tab.")
+                    else:
+                        st.error("Could not save score.")
 
 with tab2:
     st.header("1. Upload Statistical Document")
@@ -121,3 +153,34 @@ with tab2:
                         st.error(f"Incorrect. Correct answer: {q['correct_answer']}. {q['explanation']}")
     else:
         st.info("Upload a document above to start generating questions.")
+
+with tab3:
+    st.header("Learner Progress & Performance Analytics")
+    try:
+        att_res = requests.get(f"{API_URL}/analytics/attempts")
+        attempts = att_res.json() if att_res.status_code == 200 else []
+    except Exception:
+        attempts = []
+
+    if attempts:
+        df = pd.DataFrame(attempts)
+        m1, m2, m3 = st.columns(3)
+        m1.metric("Quizzes Completed", len(df))
+        m2.metric("Average Accuracy", f"{df['accuracy'].mean():.1f}%")
+        m3.metric("Total Questions Practiced", int(df["total_questions"].sum()))
+
+        topic_avg = df.groupby("topic", as_index=False)["accuracy"].mean()
+        fig = px.bar(
+            topic_avg,
+            x="topic",
+            y="accuracy",
+            title="Average Accuracy (%) by Statistical Topic",
+            labels={"topic": "Topic", "accuracy": "Accuracy (%)"},
+            range_y=[0, 100],
+        )
+        st.plotly_chart(fig, use_container_width=True)
+
+        st.subheader("Recent Quiz History")
+        st.dataframe(df[["topic", "difficulty", "score", "total_questions", "accuracy", "attempted_at"]], use_container_width=True)
+    else:
+        st.info("Complete a quiz and click 'Save Score to Progress Dashboard' to see your analytics here.")
