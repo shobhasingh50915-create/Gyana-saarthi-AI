@@ -1,10 +1,13 @@
-from fastapi import FastAPI
+﻿from fastapi import FastAPI
 from backend.app.database import engine, Base
 from backend.app import models
+from backend.app.routers import documents, questions
 
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="OStat Learn API")
+app.include_router(documents.router)
+app.include_router(questions.router)
 
 @app.get("/health")
 def health():

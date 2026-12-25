@@ -15,3 +15,5 @@ requests
 pandas
 plotly
 pytest
+
+google-genai
