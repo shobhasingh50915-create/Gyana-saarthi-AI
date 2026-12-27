@@ -1,0 +1,427 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gyana Saarthi | AI Learning Dashboard for Official Statistics</title>
+  <script src="https://tailwindcss.com"></script>
+  <link href="https://googleapis.com" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #0f172a; color: #f8fafc; }
+    .glass { background: rgba(30, 41, 59, 0.75); backdrop-filter: blur(12px); border: 1px solid rgba(148, 163, 184, 0.15); }
+    .nav-active { background: linear-gradient(135deg, #2563eb, #4f46e5); color: white; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col md:flex-row">
+
+  <!-- Sidebar -->
+  <aside class="w-full md:w-72 glass p-6 flex flex-col justify-between border-r border-slate-800">
+    <div>
+      <div class="flex items-center gap-3 mb-2">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center font-bold text-lg shadow-lg">GS</div>
+        <div>
+          <h1 class="text-xl font-bold tracking-tight text-white">Gyana Saarthi</h1>
+          <p class="text-xs text-slate-400">MoSPI &bull; NSO &bull; iGOT AI</p>
+        </div>
+      </div>
+
+      <div id="backendBadge" class="mt-4 mb-6 px-3 py-2 rounded-lg text-xs font-medium bg-slate-800/80 text-amber-300 border border-amber-500/30">
+        Checking FastAPI backend...
+      </div>
+
+      <nav class="space-y-2" id="navMenu">
+        <button onclick="switchTab('dashboard')" id="tab-dashboard" class="nav-btn nav-active w-full text-left px-4 py-3 rounded-xl text-sm font-medium transition">Learning Dashboard</button>
+        <button onclick="switchTab('modules')" id="tab-modules" class="nav-btn w-full text-left px-4 py-3 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800 transition">Statistical Modules & Quiz</button>
+        <button onclick="switchTab('tutor')" id="tab-tutor" class="nav-btn w-full text-left px-4 py-3 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800 transition">AI Tutor Chat</button>
+        <button onclick="switchTab('flashcards')" id="tab-flashcards" class="nav-btn w-full text-left px-4 py-3 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800 transition">Study Notes & Flashcards</button>
+        <button onclick="switchTab('settings')" id="tab-settings" class="nav-btn w-full text-left px-4 py-3 rounded-xl text-sm font-medium text-slate-300 hover:bg-slate-800 transition">AI & API Settings</button>
+      </nav>
+    </div>
+
+    <div class="mt-8 pt-4 border-t border-slate-800 text-xs text-slate-400">
+      <p class="font-semibold text-slate-300">India Official Statistical System</p>
+      <p class="mt-1">Adaptive AI Companion</p>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 p-6 md:p-10 overflow-y-auto">
+
+    <!-- 1. Dashboard Overview -->
+    <section id="view-dashboard" class="view-section space-y-6">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-2xl md:text-3xl font-bold text-white">Personal Learning Dashboard</h2>
+          <p class="text-slate-400 text-sm mt-1">Track your mastery across India's Official Statistical System frameworks.</p>
+        </div>
+        <button onclick="switchTab('modules')" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-sm font-semibold shadow-lg transition">Start Practice Assessment</button>
+      </div>
+
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="glass p-5 rounded-2xl">
+          <p class="text-xs uppercase tracking-wider text-slate-400">Core Modules</p>
+          <p class="text-3xl font-bold text-white mt-2">5</p>
+          <p class="text-xs text-emerald-400 mt-1">MoSPI, GDP, CPI, PLFS, Census</p>
+        </div>
+        <div class="glass p-5 rounded-2xl">
+          <p class="text-xs uppercase tracking-wider text-slate-400">Quizzes Completed</p>
+          <p id="kpiQuizzes" class="text-3xl font-bold text-white mt-2">0</p>
+          <p class="text-xs text-blue-400 mt-1">Synced with your progress</p>
+        </div>
+        <div class="glass p-5 rounded-2xl">
+          <p class="text-xs uppercase tracking-wider text-slate-400">Average Accuracy</p>
+          <p id="kpiAccuracy" class="text-3xl font-bold text-white mt-2">0%</p>
+          <p class="text-xs text-indigo-400 mt-1">Target benchmark: 80%</p>
+        </div>
+        <div class="glass p-5 rounded-2xl">
+          <p class="text-xs uppercase tracking-wider text-slate-400">AI Engine</p>
+          <p class="text-xl font-bold text-white mt-3">Gemini Flash</p>
+          <p class="text-xs text-emerald-400 mt-1">Structured MCQ & RAG Ready</p>
+        </div>
+      </div>
+
+      <!-- Curriculum Roadmap -->
+      <div class="glass p-6 rounded-2xl">
+        <h3 class="text-lg font-semibold text-white mb-4">Curriculum Roadmap & Topic Readiness</h3>
+        <div id="roadmapList" class="space-y-4"></div>
+      </div>
+    </section>
+
+    <!-- 2. Statistical Modules & Quiz -->
+    <section id="view-modules" class="view-section hidden space-y-6">
+      <div>
+        <h2 class="text-2xl font-bold text-white">Statistical Modules & Adaptive Quiz</h2>
+        <p class="text-slate-400 text-sm mt-1">Select a statistical domain, review the official brief, and generate practice MCQs.</p>
+      </div>
+
+      <div class="glass p-6 rounded-2xl space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="md:col-span-2">
+            <label class="block text-xs text-slate-400 mb-1">Select Module</label>
+            <select id="moduleSelect" onchange="renderModuleBrief()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white"></select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Difficulty</label>
+            <select id="quizDifficulty" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white">
+              <option value="easy">Easy (Foundational)</option>
+              <option value="medium" selected>Medium (Officer Level)</option>
+              <option value="hard">Hard (Analytical)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="moduleBriefBox" class="p-4 rounded-xl bg-slate-900/90 border border-blue-500/30 text-sm text-slate-300 leading-relaxed"></div>
+
+        <div class="flex flex-wrap gap-3">
+          <button onclick="generateQuiz()" id="genQuizBtn" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-semibold transition">Generate AI Practice Quiz</button>
+        </div>
+      </div>
+
+      <div id="quizContainer" class="space-y-4"></div>
+    </section>
+
+    <!-- 3. AI Tutor Chat -->
+    <section id="view-tutor" class="view-section hidden space-y-6">
+      <div>
+        <h2 class="text-2xl font-bold text-white">Gyana Saarthi AI Tutor</h2>
+        <p class="text-slate-400 text-sm mt-1">Ask conceptual or methodological questions about MoSPI, GDP, CPI, PLFS, or Census.</p>
+      </div>
+
+      <div class="glass p-6 rounded-2xl flex flex-col h-[520px]">
+        <div id="chatMessages" class="flex-1 overflow-y-auto space-y-4 pr-2">
+          <div class="p-4 rounded-xl bg-slate-800/90 text-sm text-slate-200 max-w-2xl">
+            Namaste! I am <strong>Gyana Saarthi</strong>. Ask me anything about India's Official Statistical System (for example: <em>"How is GVA converted to GDP at market prices?"</em> or <em>"What is the base year for CPI in India?"</em>).
+          </div>
+        </div>
+        <div class="mt-4 pt-4 border-t border-slate-800 flex gap-3">
+          <input id="chatInput" type="text" placeholder="Type your statistical question..." onkeydown="if(event.key==='Enter') sendChat()" class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-blue-500" />
+          <button onclick="sendChat()" class="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-sm font-semibold transition">Ask AI</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Study Notes & Flashcards -->
+    <section id="view-flashcards" class="view-section hidden space-y-6">
+      <div>
+        <h2 class="text-2xl font-bold text-white">High-Yield Statistical Flashcards</h2>
+        <p class="text-slate-400 text-sm mt-1">Click any card to reveal the official definition and institutional context.</p>
+      </div>
+      <div id="flashcardGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- 5. Settings -->
+    <section id="view-settings" class="view-section hidden space-y-6">
+      <div>
+        <h2 class="text-2xl font-bold text-white">AI & Backend Connection Settings</h2>
+        <p class="text-slate-400 text-sm mt-1">Connect to your local FastAPI server or enter a Google Gemini API key for standalone browser mode.</p>
+      </div>
+      <div class="glass p-6 rounded-2xl max-w-xl space-y-4">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">FastAPI Backend URL</label>
+          <input id="apiBaseInput" type="text" value="http://localhost:8000" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Browser Gemini API Key (Optional — used if FastAPI is offline)</label>
+          <input id="browserGeminiKey" type="password" placeholder="AIzaSy..." class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white" />
+        </div>
+        <button onclick="saveSettings()" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-sm font-semibold">Save Settings</button>
+      </div>
+    </section>
+const MODULES = [
+{
+key: "mospi_nso",
+title: "MoSPI & National Statistical Office (NSO)",
+category: "Institutional Framework",
+summary: "The Ministry of Statistics and Programme Implementation (MoSPI) is the nodal agency for India's statistical system. In 2019, CSO and NSSO merged to form the National Statistical Office (NSO), headed by the Chief Statistician of India (CSI), alongside the autonomous National Statistical Commission (NSC).",
+fallbackQuestions: [
+{ question_text: "Which two organizations merged in 2019 to form the National Statistical Office (NSO)?", options: ["CSO and NSSO", "RBI and NITI Aayog", "ORGI and CSO", "NSSO and NSC"], correct_answer: "CSO and NSSO", explanation: "The Central Statistics Office (CSO) and National Sample Survey Office (NSSO) merged in May 2019 to form NSO." },
+{ question_text: "On whose recommendation was the National Statistical Commission (NSC) established?", options: ["Rangarajan Commission", "Sarkaria Commission", "Tendulkar Committee", "Kelkar Task Force"], correct_answer: "Rangarajan Commission", explanation: "The NSC was set up following the recommendations of the C. Rangarajan Commission (2001)." }
+]
+},
+{
+key: "gdp_national_accounts",
+title: "GDP & National Accounts Statistics (NAS)",
+category: "Macroeconomic Indicators",
+summary: "Compiled by the National Accounts Division (NAD) of NSO. GDP at market prices equals GVA at basic prices plus Product Taxes minus Product Subsidies, released quarterly and annually at Constant (Real) and Current (Nominal) prices.",
+fallbackQuestions: [
+{ question_text: "How is GDP at market prices derived from GVA at basic prices in India?", options: ["GVA + Product Taxes - Product Subsidies", "GVA - Direct Taxes + Subsidies", "GVA + Net Factor Income from Abroad", "GVA - Depreciation"], correct_answer: "GVA + Product Taxes - Product Subsidies", explanation: "GDP at market prices adds net product taxes (product taxes minus product subsidies) to GVA at basic prices." }
+]
+},
+{
+key: "cpi_inflation",
+title: "Consumer Price Index (CPI) & Inflation",
+category: "Price Statistics",
+summary: "CPI measures retail inflation across Rural, Urban, and Combined sectors in India, compiled monthly by NSO with base year 2012=100. CPI (Combined) serves as the RBI Monetary Policy Committee's primary inflation anchor.",
+fallbackQuestions: [
+{ question_text: "What is the current base year for the all-India Consumer Price Index (CPI) compiled by NSO?", options: ["2012=100", "2011-12=100", "2004-05=100", "2015=100"], correct_answer: "2012=100", explanation: "NSO compiles monthly CPI (Rural, Urban, Combined) using 2012=100 as the base year." }
+]
+},
+{
+key: "plfs_employment",
+title: "Periodic Labour Force Survey (PLFS)",
+category: "Labour & Employment",
+summary: "Launched by NSO in 2017 to measure employment and unemployment indicators: Labour Force Participation Rate (LFPR), Worker Population Ratio (WPR), and Unemployment Rate (UR) under Usual Status and Current Weekly Status (CWS).",
+fallbackQuestions: [
+{ question_text: "Which status approach does PLFS use for quarterly urban employment bulletins?", options: ["Current Weekly Status (CWS)", "Usual Principal Status only", "Current Daily Status", "Decennial Status"], correct_answer: "Current Weekly Status (CWS)", explanation: "Quarterly PLFS bulletins for urban areas report LFPR, WPR, and UR under Current Weekly Status (CWS)." }
+]
+},
+{
+key: "census_vital_stats",
+title: "Census of India & Civil Registration System",
+category: "Demographic Statistics",
+summary: "Conducted decennially by the Office of the Registrar General and Census Commissioner, India (ORGI) under the Ministry of Home Affairs (Census Act, 1948), alongside the Sample Registration System (SRS) for annual vital rates.",
+fallbackQuestions: [
+{ question_text: "Under which Ministry does the Office of the Registrar General and Census Commissioner (ORGI) operate?", options: ["Ministry of Home Affairs", "Ministry of Statistics and Programme Implementation", "Ministry of Finance", "Ministry of Health and Family Welfare"], correct_answer: "Ministry of Home Affairs", explanation: "ORGI conducts the Census of India under the Ministry of Home Affairs." }
+]
+}
+];
+const FLASHCARDS = [
+{ term: "GVA at Basic Prices", def: "Output value minus intermediate consumption, including production taxes minus production subsidies, before adding product taxes." },
+{ term: "Current Weekly Status (CWS)", def: "Activity status determined on the basis of a reference period of 7 days preceding the date of survey in PLFS." },
+{ term: "CPI (Combined)", def: "Weighted retail price index combining Rural and Urban price movements, used by RBI as the nominal anchor for monetary policy." },
+{ term: "Sample Registration System (SRS)", def: "Dual-record demographic survey by ORGI providing reliable annual estimates of birth rate, death rate, and IMR." },
+{ term: "National Statistical Commission (NSC)", def: "Autonomous apex advisory body established in 2005 to evolve policies, priorities, and standards in Indian official statistics." },
+{ term: "iGOT Karmayogi", def: "Integrated Government Online Training platform designed for capacity building of civil servants and statistical officers." }
+];
+let backendOnline = false;
+let currentQuiz = [];
+let currentScore = 0;
+function switchTab(tab) {
+document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden'));
+document.getElementById('view-' + tab).classList.remove('hidden');
+document.querySelectorAll('.nav-btn').forEach(btn => {
+btn.classList.remove('nav-active', 'text-white');
+btn.classList.add('text-slate-300');
+});
+const activeBtn = document.getElementById('tab-' + tab);
+activeBtn.classList.add('nav-active', 'text-white');
+activeBtn.classList.remove('text-slate-300');
+}
+async function checkBackend() {
+const base = localStorage.getItem('apiBase') || 'http://localhost:8000';
+document.getElementById('apiBaseInput').value = base;
+document.getElementById('browserGeminiKey').value = localStorage.getItem('geminiKey') || '';
+const badge = document.getElementById('backendBadge');
+try {
+const res = await fetch(base + '/health');
+if (res.ok) {
+backendOnline = true;
+badge.textContent = 'FastAPI Backend: Connected';
+badge.className = 'mt-4 mb-6 px-3 py-2 rounded-lg text-xs font-medium bg-emerald-950/80 text-emerald-300 border border-emerald-500/30';
+loadStats();
+return;
+}
+} catch (e) {}
+backendOnline = false;
+badge.textContent = 'Standalone Web Mode (Offline API)';
+loadLocalStats();
+}
+function loadLocalStats() {
+const history = JSON.parse(localStorage.getItem('gs_attempts') || '[]');
+document.getElementById('kpiQuizzes').textContent = history.length;
+const avg = history.length ? (history.reduce((a, b) => a + b.accuracy, 0) / history.length).toFixed(1) : 0;
+document.getElementById('kpiAccuracy').textContent = avg + '%';
+}
+async function loadStats() {
+const base = localStorage.getItem('apiBase') || 'http://localhost:8000';
+try {
+const res = await fetch(base + '/analytics/attempts');
+if (res.ok) {
+const data = await res.json();
+document.getElementById('kpiQuizzes').textContent = data.length;
+const avg = data.length ? (data.reduce((a, b) => a + b.accuracy, 0) / data.length).toFixed(1) : 0;
+document.getElementById('kpiAccuracy').textContent = avg + '%';
+}
+} catch (e) { loadLocalStats(); }
+}
+function initUI() {
+const sel = document.getElementById('moduleSelect');
+const roadmap = document.getElementById('roadmapList');
+MODULES.forEach((m, idx) => {
+const opt = document.createElement('option');
+opt.value = m.key;
+opt.textContent =  ();
+sel.appendChild(opt);
+roadmap.innerHTML +=  <div class="p-4 rounded-xl bg-slate-900/70 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3"> <div> <span class="text-xs font-semibold text-blue-400 uppercase"></span> <h4 class="text-sm font-semibold text-white mt-0.5">. </h4> </div> <button onclick="openModule('')" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-blue-600 text-xs font-medium text-white transition">Practice Module</button> </div>;
+});
+renderModuleBrief();
+const fcGrid = document.getElementById('flashcardGrid');
+FLASHCARDS.forEach(fc => {
+fcGrid.innerHTML += 
+
+Click to flip
+
+
+;
+});
+}
+function openModule(key) {
+document.getElementById('moduleSelect').value = key;
+renderModuleBrief();
+switchTab('modules');
+}
+function renderModuleBrief() {
+const key = document.getElementById('moduleSelect').value;
+const mod = MODULES.find(m => m.key === key);
+document.getElementById('moduleBriefBox').innerHTML = <strong>Official Reference Brief:</strong> ;
+}
+async function generateQuiz() {
+const key = document.getElementById('moduleSelect').value;
+const diff = document.getElementById('quizDifficulty').value;
+const mod = MODULES.find(m => m.key === key);
+const container = document.getElementById('quizContainer');
+const btn = document.getElementById('genQuizBtn');
+btn.textContent = 'Generating Questions...';
+btn.disabled = true;
+let questions = mod.fallbackQuestions;
+if (backendOnline) {
+const base = localStorage.getItem('apiBase') || 'http://localhost:8000';
+try {
+const res = await fetch(base + '/modules/generate', {
+method: 'POST',
+headers: { 'Content-Type': 'application/json' },
+body: JSON.stringify({ module_key: key, num_questions: 4, difficulty: diff })
+});
+if (res.ok) questions = await res.json();
+} catch (e) {}
+}
+currentQuiz = questions;
+currentScore = 0;
+container.innerHTML = '';
+questions.forEach((q, idx) => {
+const optsHtml = q.options.map(opt => <button onclick="checkAnswer(this, , '')" class="opt-btn- w-full text-left px-4 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-sm text-slate-200 transition"></button>).join('');
+container.innerHTML += 
+Q\({idx + 1}. \){q.question_text}
+
+
+;
+});
+container.innerHTML += <button onclick="saveQuizResult('', '')" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-sm font-semibold">Save Score to Dashboard</button>;
+btn.textContent = 'Generate AI Practice Quiz';
+btn.disabled = false;
+}
+function checkAnswer(btn, qIdx, chosen) {
+const q = currentQuiz[qIdx];
+document.querySelectorAll('.opt-btn-' + qIdx).forEach(b => b.disabled = true);
+const exp = document.getElementById('exp-' + qIdx);
+exp.classList.remove('hidden');
+if (chosen === q.correct_answer) {
+currentScore++;
+btn.classList.add('border-emerald-500', 'bg-emerald-950/60');
+exp.className = 'p-3 rounded-xl text-xs bg-emerald-950/80 text-emerald-300 border border-emerald-500/30';
+exp.textContent = 'Correct! ' + (q.explanation || '');
+} else {
+btn.classList.add('border-rose-500', 'bg-rose-950/60');
+exp.className = 'p-3 rounded-xl text-xs bg-rose-950/80 text-rose-300 border border-rose-500/30';
+exp.textContent = 'Incorrect. Correct Answer: ' + q.correct_answer + '. ' + (q.explanation || '');
+}
+}
+async function saveQuizResult(topic, difficulty) {
+const total = currentQuiz.length;
+const accuracy = Math.round((currentScore / total) * 100);
+const history = JSON.parse(localStorage.getItem('gs_attempts') || '[]');
+history.push({ topic, difficulty, score: currentScore, total_questions: total, accuracy });
+localStorage.setItem('gs_attempts', JSON.stringify(history));
+if (backendOnline) {
+const base = localStorage.getItem('apiBase') || 'http://localhost:8000';
+await fetch(base + '/analytics/attempts', {
+method: 'POST',
+headers: { 'Content-Type': 'application/json' },
+body: JSON.stringify({ topic, difficulty, score: currentScore, total_questions: total })
+});
+loadStats();
+} else {
+loadLocalStats();
+}
+alert(Saved! Score: / (%));
+}
+async function sendChat() {
+const input = document.getElementById('chatInput');
+const box = document.getElementById('chatMessages');
+const q = input.value.trim();
+if (!q) return;
+input.value = '';
+box.innerHTML += <div class="p-3.5 rounded-xl bg-blue-600/20 border border-blue-500/30 text-sm text-white ml-auto max-w-xl"></div>;
+const replyId = 'rep-' + Date.now();
+box.innerHTML += <div id="" class="p-4 rounded-xl bg-slate-800/90 text-sm text-slate-300 max-w-2xl">Thinking...</div>;
+box.scrollTop = box.scrollHeight;
+const base = localStorage.getItem('apiBase') || 'http://localhost:8000';
+const geminiKey = localStorage.getItem('geminiKey') || '';
+if (backendOnline) {
+try {
+const res = await fetch(base + '/chat/ask', {
+method: 'POST',
+headers: { 'Content-Type': 'application/json' },
+body: JSON.stringify({ question: q, module_key: 'mospi_nso' })
+});
+const data = await res.json();
+document.getElementById(replyId).textContent = data.answer || data.detail;
+return;
+} catch (e) {}
+}
+if (geminiKey) {
+try {
+const res = await fetch(https://googleapis.com{geminiKey}, {
+method: 'POST',
+headers: { 'Content-Type': 'application/json' },
+body: JSON.stringify({ contents: [{ parts: [{ text: "You are Gyana Saarthi, an expert tutor on India's Official Statistical System (MoSPI, NSO, GDP, CPI, PLFS, Census). Answer clearly: " + q }] }] })
+});
+const data = await res.json();
+document.getElementById(replyId).textContent = data.candidates?.[0]?.content?.parts?.[0]?.text || 'No response received.';
+return;
+} catch (e) {}
+}
+document.getElementById(replyId).textContent = 'Start your FastAPI backend locally or add your Gemini API key in "AI & API Settings" to enable live AI Tutor responses on GitHub Pages!';
+}
+function saveSettings() {
+localStorage.setItem('apiBase', document.getElementById('apiBaseInput').value.trim());
+localStorage.setItem('geminiKey', document.getElementById('browserGeminiKey').value.trim());
+checkBackend();
+alert('Settings saved!');
+}
+initUI();
+checkBackend();
+
+
+

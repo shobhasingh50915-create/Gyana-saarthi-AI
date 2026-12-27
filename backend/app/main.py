@@ -1,4 +1,5 @@
 ﻿from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from backend.app.database import engine, Base
 from backend.app import models
 from backend.app.routers import documents, questions, modules, analytics, auth, chat
@@ -6,6 +7,15 @@ from backend.app.routers import documents, questions, modules, analytics, auth, 
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="Gyana Saarthi API")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 app.include_router(auth.router)
 app.include_router(documents.router)
 app.include_router(questions.router)
