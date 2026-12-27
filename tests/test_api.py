@@ -25,3 +25,7 @@ def test_record_attempt():
     )
     assert res.status_code == 200
     assert res.json()["accuracy"] == 80.0
+
+def test_chat_validation():
+    res = client.post("/chat/ask", json={"question": "What is CPI?"})
+    assert res.status_code == 400
