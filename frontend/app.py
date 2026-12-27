@@ -39,7 +39,13 @@ else:
     st.warning("Please sign in or create an account in the left sidebar.")
     st.stop()
 
-tab1, tab2, tab3, tab4 = st.tabs(["Statistical Modules", "Study Notes & Flashcards", "Upload Document", "Analytics"])
+tab1, tab2, tab3, tab4, tab5 = st.tabs([
+    "Statistical Modules",
+    "AI Tutor Chat",
+    "Study Notes & Flashcards",
+    "Upload Document",
+    "Analytics",
+])
 
 mods = requests.get(f"{API_URL}/modules/").json() if requests.get(f"{API_URL}/health").status_code == 200 else []
 all_docs = requests.get(f"{API_URL}/documents/").json() if requests.get(f"{API_URL}/health").status_code == 200 else []
@@ -81,6 +87,45 @@ with tab1:
                 st.success("Score saved!")
 
 with tab2:
+    st.header("AI Tutor Chat (Ask Your Documents & Modules)")
+    chat_src = st.radio("Chat context:", ["Uploaded Document", "Statistical Module"], horizontal=True, key="chat_src")
+    chat_payload = {}
+    if chat_src == "Uploaded Document" and docs:
+        d_map = {f"#{d['id']} - {d['title']}": d["id"] for d in docs}
+        chat_payload = {"document_id": d_map[st.selectbox("Select document to ask about:", list(d_map.keys()), key="chat_doc")]}
+    elif chat_src == "Statistical Module" and mods:
+        m_map = {m["title"]: m["key"] for m in mods}
+        chat_payload = {"module_key": m_map[st.selectbox("Select module to ask about:", list(m_map.keys()), key="chat_mod")]}
+    else:
+        st.info("Upload a document in the 'Upload Document' tab or switch to Statistical Module.")
+
+    if "chat_history" not in st.session_state:
+        st.session_state["chat_history"] = []
+
+    if st.button("Clear Chat History"):
+        st.session_state["chat_history"] = []
+        st.rerun()
+
+    for msg in st.session_state["chat_history"]:
+        with st.chat_message(msg["role"]):
+            st.markdown(msg["content"])
+
+    user_q = st.chat_input("Ask any question about the selected document or statistical topic...")
+    if user_q and chat_payload:
+        st.session_state["chat_history"].append({"role": "user", "content": user_q})
+        with st.chat_message("user"):
+            st.markdown(user_q)
+        with st.chat_message("assistant"):
+            with st.spinner("Thinking..."):
+                res = requests.post(f"{API_URL}/chat/ask", json={**chat_payload, "question": user_q}, timeout=60)
+                if res.status_code == 200:
+                    ans_text = res.json()["answer"]
+                    st.markdown(ans_text)
+                    st.session_state["chat_history"].append({"role": "assistant", "content": ans_text})
+                else:
+                    st.error(res.json().get("detail", "Chat request failed"))
+
+with tab3:
     st.header("AI Study Notes & Flashcards")
     src = st.radio("Source:", ["Statistical Module", "Uploaded Document"], horizontal=True)
     payload = {}
@@ -109,7 +154,7 @@ with tab2:
             with st.expander(f"Term: {card['term']}"):
                 st.write(card["definition"])
 
-with tab3:
+with tab4:
     st.header("Upload Statistical Document")
     up = st.file_uploader("Upload PDF, DOCX, PPTX, or TXT", type=["pdf", "docx", "pptx", "txt"])
     if up and st.button("Extract & Save Text"):
@@ -131,7 +176,7 @@ with tab3:
             if ch:
                 st.success(f"Correct! {q['explanation']}") if ch == q["correct_answer"] else st.error(f"Incorrect. Answer: {q['correct_answer']}")
 
-with tab4:
+with tab5:
     st.header("Learner Progress & Analytics")
     attempts = requests.get(f"{API_URL}/analytics/attempts").json()
     if attempts:
