@@ -1,234 +1,964 @@
-﻿const STORAGE_KEY = "gyana_saarthi_state_v2";
+﻿/* Deployable Frontend Config — keep any live LLM keys strictly on your backend server */
+const DEPLOYED_BACKEND_URL = "";
+let backendOnline = false;
+let authMode = "login";
+let currentLang = "en";
+let quizTimerInterval = null;
+let quizSecondsLeft = 60;
+let radarChartInstance = null;
+let trendChartInstance = null;
 
-const ROLE_TARGETS = {
-  "Section Officer": {
-    "Office procedure": 90,
-    "Data governance": 80,
-    "Communication": 80,
-    "AI literacy": 65,
-    "Citizen engagement": 70,
-    "Digital skills": 75
+if (window.pdfjsLib) {
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+}
+
+/* Bilingual Dictionary (English & Hindi) */
+const I18N = {
+  en: {
+    brand_title: "Gyana Saarthi",
+    brand_sub: "AI Learning Portal",
+    menu_main: "Main Menu",
+    menu_personal: "Personal",
+    nav_dashboard: "Dashboard",
+    nav_role: "Role Readiness",
+    nav_path: "Learning Path",
+    nav_library: "Course Library",
+    nav_quiz: "Quiz Generator",
+    nav_interview: "Interview & DSA",
+    nav_tutor: "AI Tutor",
+    nav_analytics: "Analytics & History",
+    nav_saved: "Saved Courses",
+    nav_igot: "iGOT Portal",
+    btn_view_path: "⇄ View Learning Path",
+    btn_take_assessment: "☑ Take Assessment",
+    kpi_completed: "Completed Tracks",
+    kpi_progress: "In Progress",
+    kpi_gaps: "Skill Gaps",
+    kpi_mastery: "Avg. Mastery",
+    sec_recs: "✦ AI Recommendations for You",
+    sec_comp: "Competency Overview",
+    lang_toggle: "अ/A हिंदी"
   },
-  "Statistical Officer": {
-    "Office procedure": 75,
-    "Data governance": 95,
-    "Communication": 80,
-    "AI literacy": 80,
-    "Citizen engagement": 65,
-    "Digital skills": 85
-  },
-  "Data Analyst": {
-    "Office procedure": 65,
-    "Data governance": 90,
-    "Communication": 75,
-    "AI literacy": 90,
-    "Citizen engagement": 60,
-    "Digital skills": 90
-  },
-  "Citizen Service Officer": {
-    "Office procedure": 80,
-    "Data governance": 75,
-    "Communication": 92,
-    "AI literacy": 65,
-    "Citizen engagement": 90,
-    "Digital skills": 80
+  hi: {
+    brand_title: "ज्ञान सारथी",
+    brand_sub: "एआई लर्निंग पोर्टल",
+    menu_main: "मुख्य मेनू",
+    menu_personal: "व्यक्तिगत",
+    nav_dashboard: "डैशबोर्ड",
+    nav_role: "भूमिका तत्परता",
+    nav_path: "लर्निंग पाथ",
+    nav_library: "कोर्स लाइब्रेरी",
+    nav_quiz: "क्विज़ जेनरेटर",
+    nav_interview: "इंटरव्यू और DSA",
+    nav_tutor: "एआई ट्यूटर",
+    nav_analytics: "विश्लेषण और इतिहास",
+    nav_saved: "सहेजे गए कोर्स",
+    nav_igot: "iGOT पोर्टल",
+    btn_view_path: "⇄ लर्निंग पाथ देखें",
+    btn_take_assessment: "☑ मूल्यांकन दें",
+    kpi_completed: "पूर्ण ट्रैक",
+    kpi_progress: "प्रगति में",
+    kpi_gaps: "कौशल अंतर",
+    kpi_mastery: "औसत दक्षता",
+    sec_recs: "✦ आपके लिए एआई सुझाव",
+    sec_comp: "दक्षता अवलोकन",
+    lang_toggle: "A/अ English"
   }
 };
 
-const COURSES = [
+function toggleLanguage() {
+  currentLang = currentLang === "en" ? "hi" : "en";
+  const dict = I18N[currentLang];
+  document.getElementById("brand-title").textContent = dict.brand_title;
+  document.getElementById("brand-sub").textContent = dict.brand_sub;
+  document.getElementById("lang-btn").textContent = dict.lang_toggle;
+  document.querySelectorAll("[data-i18n]").forEach(el => {
+    const key = el.getAttribute("data-i18n");
+    if (dict[key]) el.textContent = dict[key];
+  });
+}
+
+/* Real Client-Side File Extractor (.pdf, .docx, .txt, .md) */
+async function extractTextFromFile(file) {
+  const name = file.name.toLowerCase();
+  if (name.endsWith(".txt") || name.endsWith(".md")) {
+    return await file.text();
+  }
+  if (name.endsWith(".pdf") && window.pdfjsLib) {
+    const arrayBuffer = await file.arrayBuffer();
+    const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+    let fullText = "";
+    const maxPages = Math.min(pdf.numPages, 25);
+    for (let p = 1; p <= maxPages; p++) {
+      const page = await pdf.getPage(p);
+      const textContent = await page.getTextContent();
+      fullText += textContent.items.map(item => item.str).join(" ") + "\n";
+    }
+    return fullText.trim();
+  }
+  if (name.endsWith(".docx") && window.mammoth) {
+    const arrayBuffer = await file.arrayBuffer();
+    const result = await window.mammoth.extractRawText({ arrayBuffer });
+    return (result.value || "").trim();
+  }
+  return "";
+}
+
+/* Helper: Fisher-Yates Shuffle */
+function shuffleArray(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function finalizeQuestionOrder(qList) {
+  return qList.map(q => ({
+    ...q,
+    options: shuffleArray(q.options)
+  }));
+}
+
+/* 1. Core CS, DSA & System Design Tracks */
+const CORE_CS_COURSES = [
   {
-    id: "noting-drafting",
-    title: "Noting and Drafting",
-    domain: "Office procedure",
-    theme: "office",
-    track: "oss",
-    duration: "2h 06m",
-    provider: "iGOT Karmayogi",
-    igotUrl: "https://igotkarmayogi.gov.in/",
-    notes: [
-      "Structure every decision note around issue framing, verified evidence, policy options, and a clear recommendation.",
-      "Cite exact file numbers and previous orders so approving authorities can trace precedent without delay.",
-      "Draft communications with explicit action owners, deliverables, and response deadlines."
+    id: "cs-dsa",
+    skill: "Computer Science & DSA",
+    title: "Data Structures & Algorithms (DSA)",
+    duration: "4h 45m",
+    provider: "Gyana Saarthi Core CS",
+    category: "Computer Science & DSA",
+    target: 90,
+    keywords: ["dsa", "data structures", "algorithms", "arrays", "trees", "graphs", "dynamic programming", "sorting", "recursion", "hashing", "binary search", "leetcode"],
+    banner: "banner-5",
+    summary: "Arrays, Linked Lists, Stacks/Queues, Trees, Graphs, Dynamic Programming, Greedy & Complexity Analysis.",
+    revisionNotes: [
+      "Always state time and space complexity (Big-O) before coding; trade extra O(n) hash-map space to reduce O(n^2) nested loops to O(n).",
+      "Use two-pointers or sliding windows for contiguous subarray problems, and BFS/Dijkstra for unweighted/weighted shortest-path graph problems.",
+      "Break Dynamic Programming problems into state definition, recurrence relation, base cases, and memoization/tabulation order."
     ],
-    mcqs: [
+    fixedMcqs: [
       {
-        q: "What should a decision note present before stating a recommendation?",
-        options: ["Issue framing, evidence, and available options", "Only final approval blocks", "Unverified verbal remarks", "Budget tables without citations"],
-        answer: 0
+        question_text: "What is the time complexity of finding the shortest path in a weighted graph with non-negative edge weights using Dijkstra's algorithm with a binary min-heap?",
+        options: ["O((V + E) log V)", "O(V^3)", "O(V + E)", "O(2^V)"],
+        correct_answer: "O((V + E) log V)",
+        explanation: "Each vertex extraction and edge relaxation takes O(log V) heap operations across V vertices and E edges."
       },
       {
-        q: "Why are exact file and circular references mandatory in official noting?",
-        options: ["To ensure auditability and quick lookup of precedent", "To lengthen the note", "To replace executive summaries", "To bypass review"],
-        answer: 0
-      }
-    ]
-  },
-  {
-    id: "responsible-data",
-    title: "Responsible Data Management",
-    domain: "Data governance",
-    theme: "data",
-    track: "oss",
-    duration: "1h 58m",
-    provider: "iGOT Karmayogi",
-    igotUrl: "https://igotkarmayogi.gov.in/",
-    notes: [
-      "Apply PII minimization and statistical de-identification before publishing unit-level survey records.",
-      "Enforce schema, range, and missing-value validation checks during survey ingestion.",
-      "Document sampling frames, base years, and revision status alongside every statistical release."
-    ],
-    mcqs: [
-      {
-        q: "What is the primary goal of statistical de-identification?",
-        options: ["Preventing individual re-identification while preserving analytical utility", "Deleting all numerical indicators", "Publishing raw respondent IDs", "Skipping metadata documentation"],
-        answer: 0
+        question_text: "Which data structure is used internally to perform Breadth-First Search (BFS) traversal on a graph?",
+        options: ["FIFO Queue", "LIFO Stack", "Disjoint Set Union", "Max Heap"],
+        correct_answer: "FIFO Queue",
+        explanation: "BFS explores vertices level-by-level in First-In-First-Out order using a queue."
       },
       {
-        q: "When should schema and outlier validation occur in a statistical pipeline?",
-        options: ["At data ingestion before aggregation", "Only after public release", "Never for provisional series", "Manually without logs"],
-        answer: 0
+        question_text: "What is the worst-case time complexity of QuickSort when the pivot is consistently chosen as the smallest or largest element?",
+        options: ["O(n^2)", "O(n log n)", "O(log n)", "O(n)"],
+        correct_answer: "O(n^2)",
+        explanation: "Unbalanced partitions of size n-1 and 0 degrade QuickSort recursion depth to O(n), resulting in O(n^2) comparisons."
+      },
+      {
+        question_text: "Which technique detects a cycle in a singly linked list in O(n) time and O(1) auxiliary space?",
+        options: ["Floyd's Tortoise and Hare (Slow & Fast Pointers)", "Depth-First Recursion Stack", "Sorting Node Addresses", "Binary Search on Next Pointers"],
+        correct_answer: "Floyd's Tortoise and Hare (Slow & Fast Pointers)",
+        explanation: "Moving a fast pointer by 2 steps and a slow pointer by 1 step guarantees they meet inside any cycle using O(1) memory."
+      },
+      {
+        question_text: "Which algorithmic paradigm builds an optimal solution by solving overlapping subproblems once and storing their results?",
+        options: ["Dynamic Programming", "Randomized Monte Carlo", "Brute-Force Backtracking", "Reservoir Sampling"],
+        correct_answer: "Dynamic Programming",
+        explanation: "Dynamic Programming exploits optimal substructure and overlapping subproblems via memoization or bottom-up tabulation."
       }
     ]
   },
   {
-    id: "basics-communication",
-    title: "Basics of Communication",
-    domain: "Communication",
-    theme: "comm",
-    track: "oss",
-    duration: "1h 10m",
-    provider: "iGOT Karmayogi",
-    igotUrl: "https://igotkarmayogi.gov.in/",
-    notes: [
-      "Lead executive briefings with the bottom-line takeaway before presenting supporting methodology.",
-      "Translate technical statistical indices into plain-language policy implications for stakeholders.",
-      "Close inter-departmental meetings with confirmed owners and timelines."
+    id: "cs-sysdesign",
+    skill: "Computer Science & DSA",
+    title: "System Design, OS & DBMS Fundamentals",
+    duration: "4h 00m",
+    provider: "Gyana Saarthi Core CS",
+    category: "Computer Science & DSA",
+    target: 85,
+    keywords: ["system design", "operating systems", "dbms", "concurrency", "deadlock", "sharding", "load balancer", "cap theorem", "caching"],
+    banner: "banner-2",
+    summary: "Scalability, Load Balancing, Caching, Sharding, CAP Theorem, Concurrency, Deadlocks & Indexing.",
+    revisionNotes: [
+      "According to the CAP Theorem, during a network partition (P), a distributed datastore must choose between Consistency (C) and Availability (A).",
+      "Prevent deadlocks by enforcing a strict global lock acquisition ordering across threads or transactions.",
+      "Use read replicas for read-heavy workloads and horizontal sharding by partition key when write throughput exceeds a single node."
     ],
-    mcqs: [
+    fixedMcqs: [
       {
-        q: "Which structure works best for an executive policy brief?",
-        options: ["Bottom-line takeaway first, followed by supporting evidence", "Raw appendix tables first", "Jargon-heavy footnotes only", "Unordered notes"],
-        answer: 0
-      }
-    ]
-  },
-  {
-    id: "genai-everyone",
-    title: "Gen AI for Everyone",
-    domain: "AI literacy",
-    theme: "tech",
-    track: "tech",
-    duration: "1h 40m",
-    provider: "iGOT Karmayogi",
-    igotUrl: "https://igotkarmayogi.gov.in/",
-    notes: [
-      "Ground AI-assisted summaries strictly on verified source documents to prevent hallucinated clauses.",
-      "Keep human-in-the-loop verification mandatory for all policy citations and numerical tables."
-    ],
-    mcqs: [
+        question_text: "According to the CAP theorem, which two guarantees can a distributed system simultaneously provide when a network partition occurs?",
+        options: ["Consistency and Partition Tolerance (CP) OR Availability and Partition Tolerance (AP)", "Consistency and Availability without Partition Tolerance in WANs", "Zero Latency and Infinite Throughput", "ACID and BASE simultaneously on all nodes"],
+        correct_answer: "Consistency and Partition Tolerance (CP) OR Availability and Partition Tolerance (AP)",
+        explanation: "Because network partitions are unavoidable in distributed systems, architects must trade off strict consistency against availability during partitions."
+      },
       {
-        q: "What is the safest practice when summarizing official circulars with Generative AI?",
-        options: ["Ground on source excerpts and verify every citation manually", "Publish unreviewed model output", "Rely on model memory for circular numbers", "Omit source references"],
-        answer: 0
-      }
-    ]
-  },
-  {
-    id: "jan-bhagidari",
-    title: "Jan Bhagidari Program",
-    domain: "Citizen engagement",
-    theme: "comm",
-    track: "oss",
-    duration: "1h 15m",
-    provider: "iGOT Karmayogi",
-    igotUrl: "https://igotkarmayogi.gov.in/",
-    notes: [
-      "Publish accessible summaries showing how citizen feedback shaped program outcomes.",
-      "Provide bilingual indicators and clear grievance escalation paths."
-    ],
-    mcqs: [
-      {
-        q: "How do you close the feedback loop in a public consultation program?",
-        options: ["Publish a summary of feedback received and actions taken", "Archive inputs without review", "Restrict notices internally", "Replace dialogue with one-way notices"],
-        answer: 0
-      }
-    ]
-  },
-  {
-    id: "digital-skills",
-    title: "Digital Literacy & Data Pipelines",
-    domain: "Digital skills",
-    theme: "tech",
-    track: "tech",
-    duration: "1h 25m",
-    provider: "iGOT Karmayogi",
-    igotUrl: "https://igotkarmayogi.gov.in/",
-    notes: [
-      "Use multi-factor authentication and verify official domains before entering credentials.",
-      "Apply structured version control and automated validation scripts to recurring statistical tables."
-    ],
-    mcqs: [
-      {
-        q: "Which habit best protects official portals against credential phishing?",
-        options: ["Enforcing MFA and verifying exact domain URLs", "Reusing passwords across portals", "Sharing OTPs over chat", "Disabling browser security alerts"],
-        answer: 0
+        question_text: "Which OS condition is NOT one of the four Coffman conditions required for a deadlock to occur?",
+        options: ["Preemption of Resources", "Mutual Exclusion", "Hold and Wait", "Circular Wait"],
+        correct_answer: "Preemption of Resources",
+        explanation: "Deadlocks require Non-Preemption alongside Mutual Exclusion, Hold and Wait, and Circular Wait."
       }
     ]
   }
 ];
 
-const DEFAULT_STATE = {
-  name: "Shobha Singh",
-  role: "Section Officer",
-  mastery: {
-    "Office procedure": 33,
-    "Data governance": 42,
-    "Communication": 50,
-    "AI literacy": 58,
-    "Citizen engagement": 67,
-    "Digital skills": 75
+/* 2. Official Statistics / MoSPI Modules */
+const MOSPI_COURSES = [
+  {
+    id: "mospi-1",
+    skill: "Official Statistics",
+    title: "MoSPI & National Statistical System",
+    duration: "1h 45m",
+    provider: "iGOT Karmayogi",
+    igotUrl: "https://igotkarmayogi.gov.in/",
+    category: "Official Statistics",
+    target: 90,
+    keywords: ["mospi", "nso", "nsc", "cso", "nsso", "statistical", "policy", "igot"],
+    banner: "banner-1",
+    summary: "NSO structure, National Statistical Commission (NSC), Collection of Statistics Act 2008 & data governance.",
+    revisionNotes: [
+      "In May 2019, CSO and NSSO were merged into the National Statistical Office (NSO) under MoSPI.",
+      "The Chief Statistician of India (CSI) heads MoSPI and serves as ex-officio Secretary to the National Statistical Commission (NSC).",
+      "The Collection of Statistics Act, 2008 safeguards respondent data confidentiality across official surveys."
+    ],
+    fixedMcqs: [
+      {
+        question_text: "Which body was formed in May 2019 by merging CSO and NSSO under MoSPI?",
+        options: ["National Statistical Office (NSO)", "NITI Aayog Data Wing", "Indian Statistical Institute", "Registrar General of India"],
+        correct_answer: "National Statistical Office (NSO)",
+        explanation: "In May 2019, the Government of India merged CSO and NSSO into the National Statistical Office (NSO)."
+      },
+      {
+        question_text: "Who serves as the ex-officio Secretary of the National Statistical Commission (NSC)?",
+        options: ["Chief Statistician of India (CSI)", "Cabinet Secretary", "RBI Governor", "Finance Secretary"],
+        correct_answer: "Chief Statistician of India (CSI)",
+        explanation: "The Chief Statistician of India heads MoSPI and acts as Secretary to the NSC."
+      }
+    ]
   },
-  savedIds: ["noting-drafting"],
-  pathFilter: "all"
-};
+  {
+    id: "mospi-2",
+    skill: "Official Statistics",
+    title: "GDP & National Accounts Estimation",
+    duration: "2h 15m",
+    provider: "iGOT Karmayogi",
+    igotUrl: "https://igotkarmayogi.gov.in/",
+    category: "Official Statistics",
+    target: 85,
+    keywords: ["gdp", "gva", "macro", "national accounts", "mca-21", "base year"],
+    banner: "banner-2",
+    summary: "GVA at basic prices, GDP at market prices, SNA 2008 framework, and MCA-21 corporate database.",
+    revisionNotes: [
+      "GDP at Market Prices = GVA at Basic Prices + Product Taxes - Product Subsidies.",
+      "India adopted GVA at Basic Prices in the 2011-12 base-year revision to align with UN SNA 2008.",
+      "MCA-21 corporate filings replaced ASI for organized private corporate sector GVA estimation."
+    ],
+    fixedMcqs: [
+      {
+        question_text: "How is GDP at Market Prices derived from GVA at Basic Prices?",
+        options: [
+          "GVA at Basic Prices + Product Taxes - Product Subsidies",
+          "GVA at Basic Prices - Indirect Taxes + Subsidies",
+          "GVA at Factor Cost + Depreciation",
+          "NDP + Net Factor Income from Abroad"
+        ],
+        correct_answer: "GVA at Basic Prices + Product Taxes - Product Subsidies",
+        explanation: "GDP at market prices adds net taxes on products (product taxes minus product subsidies) to GVA at basic prices."
+      }
+    ]
+  },
+  {
+    id: "mospi-3",
+    skill: "Official Statistics",
+    title: "CPI & Inflation Targeting",
+    duration: "1h 30m",
+    provider: "iGOT Karmayogi",
+    igotUrl: "https://igotkarmayogi.gov.in/",
+    category: "Official Statistics",
+    target: 80,
+    keywords: ["cpi", "wpi", "inflation", "price", "monetary", "rbi"],
+    banner: "banner-3",
+    summary: "CPI Rural/Urban/Combined compilation, Laspeyres index formula, and RBI inflation targeting.",
+    revisionNotes: [
+      "RBI's Monetary Policy Committee targets CPI (Combined) compiled by NSO at 4% (+/- 2% tolerance).",
+      "NSO aggregates elementary price relatives using a Modified Laspeyres base-weighted index.",
+      "CPI measures retail consumer prices including services, whereas WPI excludes services."
+    ],
+    fixedMcqs: [
+      {
+        question_text: "Which price index serves as RBI's nominal anchor for flexible inflation targeting?",
+        options: ["CPI (Combined)", "WPI (All Commodities)", "CPI (Industrial Workers)", "GDP Deflator"],
+        correct_answer: "CPI (Combined)",
+        explanation: "RBI's Monetary Policy Committee targets CPI (Combined) compiled by NSO at 4% with a +/- 2% tolerance band."
+      }
+    ]
+  },
+  {
+    id: "mospi-4",
+    skill: "Official Statistics",
+    title: "Periodic Labour Force Survey (PLFS)",
+    duration: "2h 05m",
+    provider: "iGOT Karmayogi",
+    igotUrl: "https://igotkarmayogi.gov.in/",
+    category: "Official Statistics",
+    target: 80,
+    keywords: ["plfs", "labour", "employment", "unemployment", "lfpr", "wpr", "cws"],
+    banner: "banner-4",
+    summary: "LFPR, WPR, Unemployment Rate, Usual Status (ps+ss), Current Weekly Status (CWS) & CAPI.",
+    revisionNotes: [
+      "Current Weekly Status (CWS) measures activity over the 7 days preceding the survey date.",
+      "Worker Population Ratio (WPR) is the percentage of employed persons in the total population.",
+      "PLFS uses Computer-Assisted Personal Interviewing (CAPI) for rotational panel urban and annual rural surveys."
+    ],
+    fixedMcqs: [
+      {
+        question_text: "What reference period defines Current Weekly Status (CWS) in PLFS?",
+        options: ["Last 7 days preceding the date of survey", "365 days preceding the survey", "Last 30 days", "Calendar quarter"],
+        correct_answer: "Last 7 days preceding the date of survey",
+        explanation: "CWS determines activity status based on a 7-day reference window preceding the survey date."
+      }
+    ]
+  },
+  {
+    id: "mospi-5",
+    skill: "Official Statistics",
+    title: "Census, SRS & Civil Registration",
+    duration: "1h 20m",
+    provider: "iGOT Karmayogi",
+    igotUrl: "https://igotkarmayogi.gov.in/",
+    category: "Official Statistics",
+    target: 75,
+    keywords: ["census", "srs", "crs", "vital", "demographic", "population"],
+    banner: "banner-5",
+    summary: "Sample Registration System (SRS), Civil Registration System (CRS), IMR, MMR, and TFR.",
+    revisionNotes: [
+      "Sample Registration System (SRS) provides annual state and national estimates of Birth Rate, Death Rate, and IMR.",
+      "Civil Registration System (CRS) mandates continuous legal registration of births and deaths under the RBD Act, 1969.",
+      "Infant Mortality Rate (IMR) measures infant deaths under age 1 per 1,000 live births."
+    ],
+    fixedMcqs: [
+      {
+        question_text: "Which system provides annual state and national estimates of Birth Rate, Death Rate, and IMR?",
+        options: ["Sample Registration System (SRS)", "Annual Survey of Industries", "Economic Census", "Index of Industrial Production"],
+        correct_answer: "Sample Registration System (SRS)",
+        explanation: "SRS is a continuous dual-record demographic sample survey providing annual vital rates."
+      }
+    ]
+  }
+];
 
-let appState = loadState();
+/* 3. All 29 Industry & Tech Roles */
+const ROLE_DEFINITIONS = [
+  {
+    id: "role-frontend", category: "Software & Web Development", title: "Frontend Developer", duration: "3h 10m", target: 85, banner: "banner-1",
+    topics: ["HTML5/CSS3 Grid & Flexbox", "Modern JavaScript (ES6+) & TypeScript", "React / Next.js State & Rendering", "Web Accessibility (WCAG) & Core Web Vitals"],
+    fixedMcqs: [
+      { question_text: "Which browser mechanism batches DOM updates efficiently in modern component frameworks?", options: ["Virtual DOM / Fiber Reconciliation", "Synchronous XHR Polling", "CSS Float Clearing", "LocalStorage Serialization"], correct_answer: "Virtual DOM / Fiber Reconciliation", explanation: "Reconciliation diffs component trees and batches minimal mutations to the real DOM." },
+      { question_text: "Which Core Web Vital measures visual layout stability during page load?", options: ["Cumulative Layout Shift (CLS)", "Time to First Byte (TTFB)", "First Contentful Paint (FCP)", "DOMContentLoaded"], correct_answer: "Cumulative Layout Shift (CLS)", explanation: "CLS quantifies unexpected layout shifts of visible page elements." }
+    ]
+  },
+  {
+    id: "role-backend", category: "Software & Web Development", title: "Backend Developer", duration: "3h 40m", target: 85, banner: "banner-2",
+    topics: ["RESTful & GraphQL API Design", "SQL/NoSQL Indexing & Transactions (ACID)", "Authentication (JWT, OAuth2, RBAC)", "Caching (Redis) & Async Task Queues"],
+    fixedMcqs: [
+      { question_text: "Which HTTP status code properly indicates that a new resource was created via POST?", options: ["201 Created", "204 No Content", "304 Not Modified", "409 Conflict"], correct_answer: "201 Created", explanation: "201 Created confirms successful resource creation and typically includes a Location header." },
+      { question_text: "Which ACID property guarantees that committed transactions survive power loss or system crashes?", options: ["Durability", "Atomicity", "Consistency", "Isolation"], correct_answer: "Durability", explanation: "Durability ensures committed data is persisted to non-volatile storage." }
+    ]
+  },
+  {
+    id: "role-fullstack", category: "Software & Web Development", title: "Full-Stack Developer", duration: "4h 15m", target: 85, banner: "banner-3",
+    topics: ["End-to-End API & UI Architecture", "Database Schema Design & Migrations", "CORS, CSRF & Session Security", "Containerized Deployment & CI/CD"],
+    fixedMcqs: [
+      { question_text: "Why is CORS enforced by web browsers when a frontend calls an API on a different origin?", options: ["To prevent unauthorized cross-origin script access to sensitive responses", "To compress JSON payloads automatically", "To encrypt SQL queries in transit", "To cache static images"], correct_answer: "To prevent unauthorized cross-origin script access to sensitive responses", explanation: "Same-Origin Policy and CORS restrict cross-origin reads unless explicitly permitted by server headers." },
+      { question_text: "Which attribute on a session cookie mitigates Cross-Site Request Forgery (CSRF) attacks?", options: ["SameSite=Strict or Lax", "Max-Age=0", "Domain=*", "Content-Encoding=gzip"], correct_answer: "SameSite=Strict or Lax", explanation: "SameSite restricts browsers from attaching cookies on cross-site state-changing requests." }
+    ]
+  },
+  {
+    id: "role-mobile", category: "Software & Web Development", title: "Mobile App Developer (iOS / Android)", duration: "3h 20m", target: 80, banner: "banner-4",
+    topics: ["Swift/SwiftUI & Kotlin/Jetpack Compose", "Cross-Platform Flutter / React Native", "Offline-First Local Storage & Sync", "App Lifecycle, Push Notifications & Store Release"],
+    fixedMcqs: [
+      { question_text: "Which pattern prevents UI jank during network or database operations on mobile devices?", options: ["Executing I/O on background worker threads / coroutines", "Blocking the main UI thread until completion", "Rendering frames inside SQLite triggers", "Disabling hardware acceleration"], correct_answer: "Executing I/O on background worker threads / coroutines", explanation: "Keeping I/O off the main thread maintains smooth 60/120fps UI rendering." },
+      { question_text: "Where should sensitive authentication tokens be stored on iOS and Android devices?", options: ["iOS Keychain / Android Keystore", "Plaintext SharedPreferences / UserDefaults", "Public external SD card", "Hardcoded in app strings.xml"], correct_answer: "iOS Keychain / Android Keystore", explanation: "Hardware-backed Keychain and Keystore encrypt secrets securely at the OS level." }
+    ]
+  },
+  {
+    id: "role-sde", category: "Software & Web Development", title: "Software Engineer (SDE)", duration: "4h 30m", target: 90, banner: "banner-5",
+    topics: ["Data Structures & Algorithms (Trees, Graphs, DP)", "Time & Space Complexity Analysis", "Object-Oriented Design & SOLID Principles", "Low-Level & High-Level System Design"],
+    fixedMcqs: [
+      { question_text: "What is the worst-case time complexity of searching for a key in a balanced Binary Search Tree (AVL/Red-Black)?", options: ["O(log n)", "O(n^2)", "O(1)", "O(n log n)"], correct_answer: "O(log n)", explanation: "Self-balancing BSTs keep tree height logarithmic relative to node count n." },
+      { question_text: "Which SOLID principle states that subtypes must be substitutable for their base types without altering correctness?", options: ["Liskov Substitution Principle", "Single Responsibility Principle", "Interface Segregation Principle", "Dependency Inversion Principle"], correct_answer: "Liskov Substitution Principle", explanation: "Liskov Substitution ensures derived classes honor the behavioral contracts of parent abstractions." }
+    ]
+  },
+  {
+    id: "role-gamedev", category: "Software & Web Development", title: "Game Developer", duration: "3h 50m", target: 80, banner: "banner-1",
+    topics: ["Game Loop, Delta Time & Physics Engines", "Unity (C#) & Unreal Engine (C++)", "3D Linear Algebra, Shaders & Rendering Pipeline", "Frame-Rate Optimization & Object Pooling"],
+    fixedMcqs: [
+      { question_text: "Why is frame delta-time multiplied into movement calculations inside a game loop?", options: ["To make gameplay speed independent of hardware frame rate", "To increase texture resolution", "To reduce audio latency", "To compress save files"], correct_answer: "To make gameplay speed independent of hardware frame rate", explanation: "Multiplying velocity by deltaTime ensures consistent movement across 30fps and 144fps displays." }
+    ]
+  },
+  {
+    id: "role-embedded", category: "Software & Web Development", title: "Embedded Systems Engineer", duration: "3h 45m", target: 85, banner: "banner-2",
+    topics: ["Embedded C/C++ & Memory-Mapped Registers", "Microcontrollers (ARM Cortex, ESP32, STM32)", "Communication Protocols (I2C, SPI, UART, CAN)", "Real-Time Operating Systems (FreeRTOS) & Interrupts"],
+    fixedMcqs: [
+      { question_text: "Which C keyword tells the compiler not to optimize away reads from a hardware status register?", options: ["volatile", "static", "register", "inline"], correct_answer: "volatile", explanation: "volatile prevents the compiler from caching a variable whose value can change asynchronously via hardware or ISRs." }
+    ]
+  },
+  {
+    id: "role-blockchain", category: "Software & Web Development", title: "Blockchain Developer", duration: "3h 15m", target: 80, banner: "banner-3",
+    topics: ["Cryptographic Hashing & Merkle Trees", "Smart Contracts in Solidity & EVM", "Consensus Mechanisms (PoS, PoW, BFT)", "Smart Contract Auditing & Reentrancy Prevention"],
+    fixedMcqs: [
+      { question_text: "Which pattern mitigates reentrancy vulnerabilities in Solidity smart contracts?", options: ["Checks-Effects-Interactions pattern", "Unbounded loop iteration", "Storing private keys on-chain", "Using tx.origin for authorization"], correct_answer: "Checks-Effects-Interactions pattern", explanation: "Updating contract state (Effects) before making external calls (Interactions) prevents recursive draining." }
+    ]
+  },
+  {
+    id: "role-aiml", category: "AI & Data", title: "AI / Machine Learning Engineer", duration: "4h 10m", target: 85, banner: "banner-4",
+    topics: ["Supervised & Unsupervised Learning Algorithms", "Feature Engineering, Regularization & Cross-Validation", "Deep Learning Architectures (PyTorch / TensorFlow)", "MLOps, Model Serving & Drift Monitoring"],
+    fixedMcqs: [
+      { question_text: "Which technique prevents overfitting by randomly zeroing neuron activations during neural network training?", options: ["Dropout", "Data Leakage", "Gradient Explosion", "Label Encoding"], correct_answer: "Dropout", explanation: "Dropout forces redundant representations and acts as an ensemble regularizer." },
+      { question_text: "Why must feature scalers (such as StandardScaler) be fit ONLY on the training split before transforming validation/test data?", options: ["To prevent data leakage from test distribution statistics into training", "To double the number of training rows", "To convert categorical strings to embeddings", "To reduce GPU memory fragmentation"], correct_answer: "To prevent data leakage from test distribution statistics into training", explanation: "Fitting scalers on the full dataset leaks test mean/variance into model evaluation." }
+    ]
+  },
+  {
+    id: "role-genai", category: "AI & Data", title: "Generative AI / LLM Engineer", duration: "3h 55m", target: 90, banner: "banner-5",
+    topics: ["Transformer Attention & Tokenization", "Retrieval-Augmented Generation (RAG) & Vector DBs", "Prompt Engineering & Structured JSON Outputs", "Fine-Tuning (LoRA / QLoRA) & LLM Evaluation"],
+    fixedMcqs: [
+      { question_text: "What is the primary purpose of Retrieval-Augmented Generation (RAG) in enterprise LLM apps?", options: ["Grounding model responses in external, up-to-date private documents", "Reducing GPU VRAM clock speed", "Replacing tokenizers with ASCII tables", "Eliminating the need for embeddings"], correct_answer: "Grounding model responses in external, up-to-date private documents", explanation: "RAG retrieves relevant domain passages at query time to reduce hallucinations." },
+      { question_text: "How does LoRA (Low-Rank Adaptation) reduce memory requirements when fine-tuning large language models?", options: ["It freezes base weights and trains small low-rank decomposition matrices", "It deletes self-attention heads", "It converts all weights to 1-bit strings", "It removes positional encodings"], correct_answer: "It freezes base weights and trains small low-rank decomposition matrices", explanation: "LoRA injects trainable rank-decomposition matrices into transformer layers." }
+    ]
+  },
+  {
+    id: "role-datasci", category: "AI & Data", title: "Data Scientist", duration: "3h 50m", target: 85, banner: "banner-1",
+    topics: ["Hypothesis Testing, A/B Testing & Bayesian Inference", "Regression, Classification & Time-Series Forecasting", "Statistical Sampling & Experimental Design", "Business Storytelling & Predictive Modeling"],
+    fixedMcqs: [
+      { question_text: "In A/B testing, what does a p-value below the significance threshold (alpha = 0.05) indicate?", options: ["The observed difference is unlikely under the null hypothesis", "The null hypothesis is 100% proven true", "The sample size was zero", "There is zero Type I error risk"], correct_answer: "The observed difference is unlikely under the null hypothesis", explanation: "A p-value < 0.05 rejects the null hypothesis at the 5% significance level." }
+    ]
+  },
+  {
+    id: "role-dataeng", category: "AI & Data", title: "Data Engineer", duration: "3h 45m", target: 85, banner: "banner-2",
+    topics: ["ETL / ELT Pipelines & Workflow Orchestration (Airflow)", "Data Warehousing & Lakehouse (Snowflake, BigQuery, Spark)", "Streaming Ingestion (Kafka) & Partitioning", "Data Quality Contracts & Schema Evolution"],
+    fixedMcqs: [
+      { question_text: "Why are columnar formats like Apache Parquet preferred over CSV for analytical data warehouses?", options: ["Columnar compression and predicate pushdown skip irrelevant columns", "Parquet stores data exclusively in plain XML", "CSV supports nested schema evolution natively", "Parquet requires no disk storage"], correct_answer: "Columnar compression and predicate pushdown skip irrelevant columns", explanation: "Columnar storage reads only queried columns and achieves high compression ratios." }
+    ]
+  },
+  {
+    id: "role-dataanalyst", category: "AI & Data", title: "Data Analyst", duration: "2h 50m", target: 80, banner: "banner-3",
+    topics: ["Advanced SQL (Window Functions, CTEs, Joins)", "Exploratory Data Analysis in Python / Excel", "KPI Definition, Cohort & Funnel Analysis", "Clear Data Visualization & Executive Reporting"],
+    fixedMcqs: [
+      { question_text: "Which SQL window function assigns a unique sequential integer to rows within a partition without gaps?", options: ["ROW_NUMBER()", "RANK()", "COALESCE()", "GROUP_CONCAT()"], correct_answer: "ROW_NUMBER()", explanation: "ROW_NUMBER() assigns consecutive integers (1, 2, 3...) to rows ordered within each partition." }
+    ]
+  },
+  {
+    id: "role-bi", category: "AI & Data", title: "Business Intelligence (BI) Developer", duration: "2h 45m", target: 80, banner: "banner-4",
+    topics: ["Star & Snowflake Dimensional Modeling (Fact/Dimension)", "Power BI (DAX) & Tableau Calculated Fields", "Incremental Refresh & Row-Level Security (RLS)", "Executive Dashboard UX & Metric Governance"],
+    fixedMcqs: [
+      { question_text: "In dimensional data modeling, what does a Fact Table primarily store?", options: ["Quantitative business measurements/metrics and foreign keys to dimensions", "Static employee home addresses only", "CSS styling rules for charts", "Raw unparsed PDF logs"], correct_answer: "Quantitative business measurements/metrics and foreign keys to dimensions", explanation: "Fact tables record numeric events/measures linked to descriptive dimension tables." }
+    ]
+  },
+  {
+    id: "role-cvnlp", category: "AI & Data", title: "Computer Vision / NLP Engineer", duration: "4h 05m", target: 85, banner: "banner-5",
+    topics: ["CNNs, Vision Transformers (ViT) & Object Detection (YOLO)", "Image Segmentation & Edge Inference Optimization", "Embeddings, Named Entity Recognition & Semantic Search", "Multimodal Models & Evaluation Metrics (mAP, BLEU, F1)"],
+    fixedMcqs: [
+      { question_text: "Which metric is standard for evaluating bounding-box accuracy in object detection models?", options: ["Mean Average Precision (mAP) with IoU thresholds", "Durbin-Watson statistic", "Perplexity per token", "Silhouette score"], correct_answer: "Mean Average Precision (mAP) with IoU thresholds", explanation: "mAP averages precision-recall curves across classes at specific Intersection-over-Union (IoU) thresholds." }
+    ]
+  },
+  {
+    id: "role-devops", category: "Cloud, Infrastructure & Security", title: "DevOps Engineer", duration: "3h 35m", target: 85, banner: "banner-1",
+    topics: ["CI/CD Pipelines (GitHub Actions, Jenkins, GitLab CI)", "Docker Containers & Kubernetes Orchestration", "Infrastructure as Code (Terraform / Ansible)", "GitOps Workflows & Automated Rollbacks"],
+    fixedMcqs: [
+      { question_text: "What is the key benefit of Infrastructure as Code (IaC) using tools like Terraform?", options: ["Version-controlled, repeatable, and declarative environment provisioning", "Manual point-and-click server setup", "Eliminating network firewalls", "Running databases inside browser localStorage"], correct_answer: "Version-controlled, repeatable, and declarative environment provisioning", explanation: "IaC eliminates configuration drift by defining infrastructure declaratively in version control." }
+    ]
+  },
+  {
+    id: "role-sre", category: "Cloud, Infrastructure & Security", title: "Site Reliability Engineer (SRE)", duration: "3h 50m", target: 85, banner: "banner-2",
+    topics: ["SLIs, SLOs, SLAs & Error Budgets", "Observability (Prometheus, Grafana, OpenTelemetry)", "Incident Response, Blameless Postmortems & Chaos Engineering", "Auto-Scaling, Load Balancing & Toil Automation"],
+    fixedMcqs: [
+      { question_text: "In SRE practice, what happens when a service exhausts its monthly Error Budget?", options: ["Feature releases are paused to prioritize reliability and stability work", "All monitoring alerts are deleted", "Production backups are disabled", "SLAs are ignored permanently"], correct_answer: "Feature releases are paused to prioritize reliability and stability work", explanation: "Error budgets balance release velocity against reliability targets." }
+    ]
+  },
+  {
+    id: "role-cloud", category: "Cloud, Infrastructure & Security", title: "Cloud Architect / Cloud Engineer", duration: "4h 00m", target: 85, banner: "banner-3",
+    topics: ["AWS / Azure / GCP Core Compute, Storage & Networking", "High Availability, Multi-AZ & Disaster Recovery", "IAM Least-Privilege Security & VPC Isolation", "FinOps Cost Optimization & Serverless Architectures"],
+    fixedMcqs: [
+      { question_text: "Which cloud architecture principle ensures an application survives an entire data center outage?", options: ["Multi-Availability Zone (Multi-AZ) active-active deployment", "Single-instance local disk storage", "Hardcoding public IP addresses", "Disabling health checks"], correct_answer: "Multi-Availability Zone (Multi-AZ) active-active deployment", explanation: "Distributing workloads across isolated Availability Zones provides fault tolerance." }
+    ]
+  },
+  {
+    id: "role-cyber", category: "Cloud, Infrastructure & Security", title: "Cybersecurity Analyst", duration: "3h 30m", target: 85, banner: "banner-4",
+    topics: ["SIEM Log Monitoring, Threat Hunting & Incident Triage", "MITRE ATT&CK Framework & Vulnerability Management", "Zero-Trust Architecture & Endpoint Detection (EDR)", "Compliance Standards (ISO 27001, NIST CSF)"],
+    fixedMcqs: [
+      { question_text: "What is the primary role of a SIEM platform in a Security Operations Center (SOC)?", options: ["Aggregating and correlating security logs in real time to detect threats", "Compiling C++ source code", "Designing marketing banners", "Managing payroll databases"], correct_answer: "Aggregating and correlating security logs in real time to detect threats", explanation: "SIEM centralizes telemetry across endpoints, firewalls, and cloud apps for threat detection." }
+    ]
+  },
+  {
+    id: "role-pentest", category: "Cloud, Infrastructure & Security", title: "Penetration Tester (Ethical Hacker)", duration: "3h 45m", target: 85, banner: "banner-5",
+    topics: ["OWASP Top 10 (SQLi, XSS, SSRF, IDOR)", "Reconnaissance, Enumeration & Privilege Escalation", "Web, API & Network Exploitation Methodologies", "Remediation Reporting & CVSS Risk Scoring"],
+    fixedMcqs: [
+      { question_text: "Which vulnerability occurs when an API exposes another user's record simply by changing an ID parameter without ownership checks?", options: ["Broken Object Level Authorization (IDOR)", "Buffer Overflow in BIOS", "DNS Cache Poisoning", "ARP Spoofing"], correct_answer: "Broken Object Level Authorization (IDOR)", explanation: "IDOR / BOLA allows unauthorized access when object-level authorization is missing." }
+    ]
+  },
+  {
+    id: "role-network", category: "Cloud, Infrastructure & Security", title: "Network Engineer", duration: "3h 25m", target: 80, banner: "banner-1",
+    topics: ["OSI & TCP/IP Layers, Subnetting (CIDR) & VLANs", "Routing Protocols (BGP, OSPF) & Switching", "Firewalls, VPNs, Load Balancers & DNS", "Packet Analysis (Wireshark) & Latency Troubleshooting"],
+    fixedMcqs: [
+      { question_text: "Which routing protocol is used to exchange routing reachability information between autonomous systems on the Internet?", options: ["BGP (Border Gateway Protocol)", "ARP", "DHCP", "ICMP"], correct_answer: "BGP (Border Gateway Protocol)", explanation: "BGP is the inter-domain path-vector routing protocol powering the global Internet." }
+    ]
+  },
+  {
+    id: "role-sysadmin", category: "Cloud, Infrastructure & Security", title: "Systems Administrator", duration: "3h 05m", target: 80, banner: "banner-2",
+    topics: ["Linux & Windows Server Administration", "Active Directory, SSH, Permissions & Group Policy", "Shell Scripting (Bash / PowerShell) Automation", "Patch Management, Backups & Storage Volumes"],
+    fixedMcqs: [
+      { question_text: "Which Linux command displays real-time CPU, memory, and running process resource usage?", options: ["top / htop", "chmod", "mkdir", "tar"], correct_answer: "top / htop", explanation: "top and htop provide live system process and resource monitoring." }
+    ]
+  },
+  {
+    id: "role-dba", category: "Cloud, Infrastructure & Security", title: "Database Administrator (DBA)", duration: "3h 30m", target: 85, banner: "banner-3",
+    topics: ["Query Execution Plans & Composite B-Tree Indexing", "ACID Isolation Levels, Locking & Deadlock Resolution", "Replication, Partitioning & Point-in-Time Recovery", "PostgreSQL / MySQL / Oracle Performance Tuning"],
+    fixedMcqs: [
+      { question_text: "Which command inspects how a relational database planner executes a SQL query and whether indexes are used?", options: ["EXPLAIN ANALYZE", "TRUNCATE TABLE", "GRANT ALL", "VACUUM FULL"], correct_answer: "EXPLAIN ANALYZE", explanation: "EXPLAIN ANALYZE outputs the actual execution plan, row estimates, and timing." }
+    ]
+  },
+  {
+    id: "role-qa", category: "Testing, Product & Design", title: "QA / Test Automation Engineer", duration: "3h 00m", target: 80, banner: "banner-4",
+    topics: ["Test Pyramid (Unit, Integration, E2E Testing)", "Playwright / Selenium / Cypress Automation", "API Contract Testing & Load Testing (k6 / JMeter)", "CI Test Reporting & Flaky Test Elimination"],
+    fixedMcqs: [
+      { question_text: "According to the Test Pyramid, which layer should have the largest volume of fast, isolated tests?", options: ["Unit Tests", "Manual Exploratory Tests", "Full Production Load Tests", "UI Screenshot Diffs"], correct_answer: "Unit Tests", explanation: "Unit tests run in milliseconds and isolate logic defects early." }
+    ]
+  },
+  {
+    id: "role-uiux", category: "Testing, Product & Design", title: "UI/UX Designer", duration: "2h 55m", target: 80, banner: "banner-5",
+    topics: ["User Research, Personas & Information Architecture", "Wireframing, Interactive Prototyping & Figma Systems", "Visual Hierarchy, Typography & Color Contrast", "Usability Testing & WCAG Accessibility Compliance"],
+    fixedMcqs: [
+      { question_text: "What is the minimum WCAG AA contrast ratio required for normal body text against its background?", options: ["4.5 : 1", "1.2 : 1", "10 : 1", "2.0 : 1"], correct_answer: "4.5 : 1", explanation: "WCAG 2.1 Level AA specifies a 4.5:1 contrast ratio for regular text readability." }
+    ]
+  },
+  {
+    id: "role-pm", category: "Testing, Product & Design", title: "Product Manager (Technical)", duration: "3h 15m", target: 85, banner: "banner-1",
+    topics: ["Product Discovery, PRDs & User Story Mapping", "Prioritization Frameworks (RICE, MoSCoW, Kano)", "North Star Metrics, Funnels & Experimentation", "API Trade-offs, Roadmap Alignment & Stakeholder Sync"],
+    fixedMcqs: [
+      { question_text: "What are the four components of the RICE product prioritization scoring framework?", options: ["Reach, Impact, Confidence, Effort", "Revenue, Infrastructure, Cost, Engineering", "Risk, Iteration, Compliance, Execution", "Retention, Onboarding, Conversion, Engagement"], correct_answer: "Reach, Impact, Confidence, Effort", explanation: "RICE Score = (Reach x Impact x Confidence) / Effort." }
+    ]
+  },
+  {
+    id: "role-scrum", category: "Testing, Product & Design", title: "Scrum Master / Agile Coach", duration: "2h 40m", target: 80, banner: "banner-2",
+    topics: ["Scrum Ceremonies (Sprint Planning, Daily, Review, Retro)", "Empirical Process Control, Velocity & Burndown Charts", "Kanban Flow Metrics (Cycle Time & WIP Limits)", "Impediment Removal & Cross-Functional Coaching"],
+    fixedMcqs: [
+      { question_text: "What is the primary purpose of a Sprint Retrospective in Scrum?", options: ["Inspect team processes and commit to actionable improvements for the next Sprint", "Demonstrate completed product features to external clients", "Assign blame for missed story points", "Rewrite the company annual budget"], correct_answer: "Inspect team processes and commit to actionable improvements for the next Sprint", explanation: "The Sprint Retrospective focuses on continuous team and process improvement." }
+    ]
+  },
+  {
+    id: "role-solarch", category: "Testing, Product & Design", title: "Solutions Architect", duration: "3h 55m", target: 85, banner: "banner-3",
+    topics: ["Enterprise System Integration & Event-Driven Patterns", "Non-Functional Requirements (Latency, Throughput, Compliance)", "Cloud Migration & Hybrid Architecture Blueprints", "Total Cost of Ownership (TCO) & Technical Governance"],
+    fixedMcqs: [
+      { question_text: "Which architectural pattern decouples microservices asynchronously so traffic spikes do not overwhelm downstream consumers?", options: ["Event-Driven Message Queue / Pub-Sub Broker", "Synchronous Nested RPC Chains", "Shared Mutable Global Variables", "Single-Threaded File Locking"], correct_answer: "Event-Driven Message Queue / Pub-Sub Broker", explanation: "Message brokers buffer events and enable independent consumer scaling." }
+    ]
+  },
+  {
+    id: "role-itsupport", category: "Testing, Product & Design", title: "Technical Support / IT Support Specialist", duration: "2h 30m", target: 80, banner: "banner-4",
+    topics: ["Structured Troubleshooting & Root Cause Isolation", "OS, DNS, DHCP, VPN & Endpoint Diagnostics", "ITIL Incident, Problem & SLA Ticket Management", "Knowledge Base Documentation & User Communication"],
+    fixedMcqs: [
+      { question_text: "A user can ping 8.8.8.8 successfully but cannot open websites by domain name. What is the most likely issue?", options: ["DNS resolution failure", "Physical Ethernet cable disconnection", "GPU driver crash", "Monitor refresh rate mismatch"], correct_answer: "DNS resolution failure", explanation: "IP connectivity works, meaning name-to-IP resolution via DNS is failing." }
+    ]
+  }
+];
 
-function loadState() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return structuredClone(DEFAULT_STATE);
-    return { ...structuredClone(DEFAULT_STATE), ...JSON.parse(raw) };
-  } catch {
-    return structuredClone(DEFAULT_STATE);
+/* Unified Catalog: Core CS/DSA + 29 Roles + 5 MoSPI Modules (36 Total) */
+const ALL_COURSES = [
+  ...CORE_CS_COURSES,
+  ...ROLE_DEFINITIONS.map(r => ({
+    id: r.id,
+    skill: r.category,
+    title: r.title,
+    duration: r.duration,
+    provider: "Gyana Saarthi Role Track",
+    category: r.category,
+    target: r.target,
+    keywords: [r.title.toLowerCase(), r.category.toLowerCase(), ...r.topics.map(t => t.toLowerCase())],
+    banner: r.banner,
+    summary: `Core Competencies: ${r.topics.join(" • ")}.`,
+    revisionNotes: [
+      `Master core fundamentals across ${r.topics[0]} and ${r.topics[1]}.`,
+      `Apply production best practices in ${r.topics[2]} with clear architectural trade-offs.`,
+      `Verify readiness in ${r.topics[3]} using measurable benchmarks and diagnostic quizzes.`
+    ],
+    topics: r.topics,
+    fixedMcqs: r.fixedMcqs
+  })),
+  ...MOSPI_COURSES
+];
+
+/* Populate Profession Dropdowns on Auth Screen & Learner Profile Modal */
+function populateProfessionDropdowns() {
+  const selectors = ["auth-role", "set-role"];
+  const categories = ["Computer Science & DSA", "Software & Web Development", "AI & Data", "Cloud, Infrastructure & Security", "Testing, Product & Design", "Official Statistics"];
+
+  selectors.forEach(selId => {
+    const sel = document.getElementById(selId);
+    if (!sel) return;
+    const prev = sel.value;
+    sel.innerHTML = "";
+    categories.forEach(cat => {
+      const grp = document.createElement("optgroup");
+      grp.label = cat;
+      ALL_COURSES.filter(c => c.category === cat).forEach(c => {
+        const opt = document.createElement("option");
+        opt.value = c.title;
+        opt.textContent = c.title;
+        grp.appendChild(opt);
+      });
+      sel.appendChild(grp);
+    });
+    if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+  });
+}
+
+/* Learner Profile Modal Handlers */
+function openProfileModal() {
+  const u = getCurrentUser();
+  if (!u) return;
+  populateProfessionDropdowns();
+  document.getElementById("set-name").value = u.name;
+  document.getElementById("set-role").value = u.role;
+  document.getElementById("set-interests").value = u.interests || "";
+  document.getElementById("profile-modal").classList.add("open");
+}
+
+function closeProfileModal(e) {
+  if (!e || e.target.id === "profile-modal" || e.target.classList.contains("drawer-close")) {
+    document.getElementById("profile-modal").classList.remove("open");
   }
 }
 
-function saveState() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+function resetSampleProgress() {
+  updateCurrentUser(u => {
+    ALL_COURSES.forEach(c => { u.mastery[c.id] = 0; });
+    u.saved = [];
+    u.history = [];
+    u.missedQuestions = [];
+    u.roleAnalysis = null;
+    u.xp = 0;
+  });
+  closeProfileModal();
 }
 
-function getTarget(domain) {
-  const roleMap = ROLE_TARGETS[appState.role] || ROLE_TARGETS["Section Officer"];
-  return roleMap[domain] ?? 80;
+function loadSampleProgress() {
+  updateCurrentUser(u => {
+    ALL_COURSES.forEach((c, i) => {
+      u.mastery[c.id] = 30 + ((i * 9) % 45);
+    });
+    u.saved = ALL_COURSES.map(c => c.id);
+    u.xp = 120;
+  });
+  closeProfileModal();
 }
 
-function getGap(domain) {
-  const current = appState.mastery[domain] ?? 0;
-  return Math.max(0, getTarget(domain) - current);
+function closeCourseDrawer(e) {
+  if (!e || e.target.id === "course-drawer" || e.target.classList.contains("drawer-close")) {
+    document.getElementById("course-drawer").classList.remove("open");
+  }
 }
 
-function getBannerSvg(theme) {
-  const waves = `<path d="M0 105 Q90 80 180 105 T360 105 L360 140 L0 140 Z" fill="rgba(255,255,255,0.45)"/>`;
-  const stars = `
-    <circle cx="52" cy="38" r="2.8" fill="#FFFFFF" opacity="0.9"/>
-    <circle cx="308" cy="34" r="3.2" fill="#FFFFFF" opacity="0.9"/>
+async function generateFreshQuestions(topicTitle, contextText, count) {
+  const prompt = `Generate exactly ${count} unique, high-quality, non-repetitive technical interview & competency multiple-choice questions for "${topicTitle}".
+Context / Syllabus: ${contextText}
+Return ONLY a valid JSON array where each object has: "question_text", "options" (4 choices), "correct_answer", and "explanation".`;
+
+  if (DEPLOYED_BACKEND_URL && backendOnline) {
+    try {
+      const res = await fetch(`${DEPLOYED_BACKEND_URL}/chat/ask`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: prompt })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const raw = data.answer || data.response || "";
+        const match = raw.match(/\[[\s\S]*\]/);
+        if (match) {
+          const parsed = JSON.parse(match[0]);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed.slice(0, count);
+        }
+      }
+    } catch (_) {}
+  }
+  return null;
+}
+
+function getFixedQuestionsForCourse(course, requestedCount) {
+  const count = Math.min(100, Math.max(1, requestedCount));
+  const ownFixed = [...(course.fixedMcqs || [])];
+
+  const sameCategoryPool = ALL_COURSES
+    .filter(c => c.id !== course.id && c.category === course.category)
+    .flatMap(c => (c.fixedMcqs || []).map(q => ({
+      ...q,
+      question_text: `[${c.title}] ${q.question_text}`
+    })));
+
+  const dsaAndOtherPool = ALL_COURSES
+    .filter(c => c.id !== course.id && c.category !== course.category)
+    .flatMap(c => (c.fixedMcqs || []).map(q => ({
+      ...q,
+      question_text: `[${c.title}] ${q.question_text}`
+    })));
+
+  const combined = [...ownFixed, ...shuffleArray(sameCategoryPool), ...shuffleArray(dsaAndOtherPool)];
+  return finalizeQuestionOrder(combined.slice(0, count));
+}
+
+/* Curated Domain & Interview Practice Bank */
+const INTERVIEW_BANK = [
+  {
+    domain: "Computer Science & DSA",
+    question: "How do you find the Longest Substring Without Repeating Characters in O(n) time?",
+    modelAnswer: "Use a sliding window with two pointers (left, right) and a hash map storing the last seen index of each character. When a duplicate appears inside the window, jump left to max(left, lastSeen[char] + 1).",
+    mcq: {
+      question_text: "What is the optimal time and space complexity for finding the Longest Substring Without Repeating Characters using a sliding window?",
+      options: ["O(n) time and O(min(n, charset)) space", "O(n^2) time and O(1) space", "O(n log n) time and O(n^2) space", "O(2^n) time and O(n) space"],
+      correct_answer: "O(n) time and O(min(n, charset)) space",
+      explanation: "Each character is visited at most twice by the sliding window pointers while a hash map tracks character indices."
+    }
+  },
+  {
+    domain: "Software & Web Development",
+    question: "How do you prevent N+1 query bottlenecks in a Backend / Full-Stack API?",
+    modelAnswer: "Use eager loading (JOINs or ORM selectinload/joinedload), batch dataloader lookups, and inspect SQL execution plans with EXPLAIN ANALYZE.",
+    mcq: {
+      question_text: "What causes the N+1 query problem in backend services?",
+      options: ["Executing 1 query for a parent list and N separate queries for each child record", "Using a single JOIN query", "Enabling Redis caching", "Indexing foreign keys"],
+      correct_answer: "Executing 1 query for a parent list and N separate queries for each child record",
+      explanation: "N+1 occurs when fetching N child items triggers N individual round-trips to the database instead of a single batched query."
+    }
+  },
+  {
+    domain: "AI & Data",
+    question: "Explain how chunk size, overlap, and hybrid search affect RAG accuracy for Generative AI / LLM Engineers.",
+    modelAnswer: "Smaller chunks improve embedding precision while overlap preserves cross-boundary context. Combining dense vector similarity with BM25 lexical search ensures exact acronyms and domain terms are retrieved.",
+    mcq: {
+      question_text: "Why combine BM25 keyword search with dense vector search in a RAG pipeline?",
+      options: ["To capture both exact domain terminology and semantic meaning", "To reduce model parameter count", "To bypass token limits without chunking", "To disable cosine similarity"],
+      correct_answer: "To capture both exact domain terminology and semantic meaning",
+      explanation: "Hybrid retrieval pairs lexical exactness (BM25) with semantic embeddings."
+    }
+  },
+  {
+    domain: "Cloud, Infrastructure & Security",
+    question: "Compare Defense-in-Depth and Principle of Least Privilege in Cloud & Cybersecurity architecture.",
+    modelAnswer: "Least Privilege restricts IAM identities to only the permissions needed for their task; Defense-in-Depth layers network segmentation, WAF, encryption, EDR, and SIEM monitoring so no single control failure compromises the system.",
+    mcq: {
+      question_text: "Which security principle restricts an IAM role to only the minimum permissions required to perform its job?",
+      options: ["Principle of Least Privilege", "Security by Obscurity", "Open Default Access", "Unrestricted Root Delegation"],
+      correct_answer: "Principle of Least Privilege",
+      explanation: "Least Privilege minimizes blast radius if credentials are compromised."
+    }
+  },
+  {
+    domain: "Testing, Product & Design",
+    question: "How does a Technical Product Manager balance technical debt reduction with new feature delivery?",
+    modelAnswer: "Quantify technical debt in terms of developer velocity drag, incident risk, or latency impact, allocate a consistent capacity percentage (e.g., 15-20%) per sprint, and tie refactoring to measurable customer outcomes.",
+    mcq: {
+      question_text: "How should a Technical PM justify prioritizing technical debt refactoring?",
+      options: ["By linking it to measurable velocity, reliability, or user-latency gains", "By hiding it from sprint planning", "By halting all monitoring", "By avoiding engineering input"],
+      correct_answer: "By linking it to measurable velocity, reliability, or user-latency gains",
+      explanation: "Framing technical debt around customer and delivery outcomes aligns business and engineering stakeholders."
+    }
+  },
+  {
+    domain: "Official Statistics (MoSPI / ISS)",
+    question: "Why did India shift from GDP at Factor Cost to GVA at Basic Prices in the 2011-12 National Accounts revision?",
+    modelAnswer: "To align with UN SNA 2008. GVA at basic prices includes production taxes minus production subsidies, while GDP at market prices adds net product taxes.",
+    mcq: {
+      question_text: "Which international standard prompted India's shift to GVA at Basic Prices?",
+      options: ["UN System of National Accounts (SNA 2008)", "Basel III Accord", "IFRS 17", "ILO 19th ICLS"],
+      correct_answer: "UN System of National Accounts (SNA 2008)",
+      explanation: "SNA 2008 recommends valuing output at basic prices and deriving GDP at market prices by adding net product taxes."
+    }
+  }
+];
+
+/* Per-User Storage Helpers */
+function getUsersDB() {
+  return JSON.parse(localStorage.getItem("gs_users_db_v4") || "{}");
+}
+function saveUsersDB(db) {
+  localStorage.setItem("gs_users_db_v4", JSON.stringify(db));
+}
+let currentUserEmail = localStorage.getItem("gs_current_user_v4") || "";
+
+function defaultUserProfile(email, name, role, interests) {
+  const mastery = {};
+  ALL_COURSES.forEach((c, i) => {
+    mastery[c.id] = 30 + ((i * 9) % 45);
+  });
+  return {
+    email,
+    name: name || "Shobha Singh",
+    role: role || "AI / Machine Learning Engineer",
+    interests: interests || "DSA, Generative AI, Full-Stack Development",
+    password: "",
+    mastery,
+    saved: ALL_COURSES.map(c => c.id),
+    history: [],
+    missedQuestions: [],
+    roleAnalysis: null,
+    streakDays: 1,
+    lastActiveDay: new Date().toDateString(),
+    xp: 120
+  };
+}
+
+function getCurrentUser() {
+  if (!currentUserEmail) return null;
+  const db = getUsersDB();
+  if (!db[currentUserEmail]) {
+    db[currentUserEmail] = defaultUserProfile(currentUserEmail, "Shobha Singh", "AI / Machine Learning Engineer", "DSA, Generative AI, Full-Stack Development");
+    saveUsersDB(db);
+  }
+  const u = db[currentUserEmail];
+  if (!Array.isArray(u.missedQuestions)) u.missedQuestions = [];
+  if (typeof u.xp !== "number") u.xp = 120;
+  if (typeof u.streakDays !== "number") u.streakDays = 1;
+  return u;
+}
+
+function updateCurrentUser(mutatorFn) {
+  if (!currentUserEmail) return;
+  const db = getUsersDB();
+  const user = getCurrentUser();
+  const today = new Date().toDateString();
+  if (user.lastActiveDay !== today) {
+    user.streakDays = (user.streakDays || 0) + 1;
+    user.lastActiveDay = today;
+  }
+  mutatorFn(user);
+  db[currentUserEmail] = user;
+  saveUsersDB(db);
+  refreshAll();
+}
+
+/* Auth UI Handlers */
+function switchAuthTab(mode) {
+  authMode = mode;
+  document.getElementById("tab-login").classList.toggle("active", mode === "login");
+  document.getElementById("tab-signup").classList.toggle("active", mode === "signup");
+  document.getElementById("signup-name-wrap").style.display = mode === "signup" ? "block" : "none";
+  document.getElementById("auth-submit-btn").textContent = mode === "login" ? "Sign In to Dashboard →" : "Create Account & Enter →";
+}
+
+async function handleAuthSubmit(e) {
+  e.preventDefault();
+  const email = document.getElementById("auth-email").value.trim().toLowerCase();
+  const password = document.getElementById("auth-pass").value.trim();
+  const name = document.getElementById("auth-name").value.trim();
+  const role = document.getElementById("auth-role").value;
+  const interests = document.getElementById("auth-interests")?.value.trim();
+  const errEl = document.getElementById("auth-error");
+  errEl.textContent = "";
+
+  if (!email || !password) {
+    errEl.textContent = "Please enter both email and password.";
+    return;
+  }
+
+  const db = getUsersDB();
+  if (authMode === "signup") {
+    if (db[email]) {
+      errEl.textContent = "Account already exists. Switch to Sign In.";
+      return;
+    }
+    const prof = defaultUserProfile(email, name || email.split("@")[0], role, interests);
+    prof.password = password;
+    db[email] = prof;
+    saveUsersDB(db);
+  } else {
+    if (!db[email]) {
+      const prof = defaultUserProfile(email, email.split("@")[0], role, interests);
+      prof.password = password;
+      db[email] = prof;
+      saveUsersDB(db);
+    } else {
+      if (db[email].password && db[email].password !== password) {
+        errEl.textContent = "Incorrect password for this account.";
+        return;
+      }
+      if (role) db[email].role = role;
+      if (interests) db[email].interests = interests;
+      saveUsersDB(db);
+    }
+  }
+
+  currentUserEmail = email;
+  localStorage.setItem("gs_current_user_v4", email);
+  enterApp();
+}
+
+function demoLogin() {
+  const email = "shobha.ai@gyanasaarthi.in";
+  const selectedRole = document.getElementById("auth-role")?.value || "AI / Machine Learning Engineer";
+  const selectedInterests = document.getElementById("auth-interests")?.value.trim() || "DSA, Generative AI, Full-Stack Development";
+  const db = getUsersDB();
+  if (!db[email]) {
+    db[email] = defaultUserProfile(email, "Shobha Singh", selectedRole, selectedInterests);
+  } else {
+    db[email].role = selectedRole;
+    if (selectedInterests) db[email].interests = selectedInterests;
+  }
+  saveUsersDB(db);
+  currentUserEmail = email;
+  localStorage.setItem("gs_current_user_v4", email);
+  enterApp();
+}
+
+function logoutUser() {
+  stopQuizTimer();
+  currentUserEmail = "";
+  localStorage.removeItem("gs_current_user_v4");
+  document.getElementById("app-shell").classList.remove("visible");
+  document.getElementById("auth-screen").style.display = "flex";
+}
+
+function enterApp() {
+  document.getElementById("auth-screen").style.display = "none";
+  document.getElementById("app-shell").classList.add("visible");
+  populateProfessionDropdowns();
+  const u = getCurrentUser();
+  document.getElementById("set-name").value = u.name;
+  document.getElementById("set-role").value = u.role;
+  if (document.getElementById("set-interests")) document.getElementById("set-interests").value = u.interests || "";
+  refreshAll();
+}
+
+/* Global Quiz & Document State */
+let uploadedDocs = [];
+let activeDocId = null;
+let activeQuiz = [];
+let qIdx = 0;
+let qScore = 0;
+let activeQuizSource = "cs-dsa";
+let activeQuizTitle = "";
+
+function getInitials(name) {
+  return name.split(" ").map(p => p[0]).join("").slice(0, 2).toUpperCase() || "GS";
+}
+
+function escapeHtml(str) {
+  return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/* Rich Custom SVG Illustrations for Each Course Category Banner */
+function getCourseSvg(banner) {
+  const waves = `<path d="M0 105 Q90 80 180 105 T360 105 L360 140 L0 140 Z" fill="rgba(255,255,255,0.42)"/>`;
+  const sparkles = `
+    <circle cx="52" cy="36" r="2.8" fill="#FFFFFF" opacity="0.9"/>
+    <circle cx="308" cy="32" r="3.2" fill="#FFFFFF" opacity="0.9"/>
     <path d="M294 82l3.5 7 7 3.5-7 3.5-3.5 7-3.5-7-7-3.5 7-3.5z" fill="#FFFFFF" opacity="0.85"/>
   `;
-
-  if (theme === "office") {
-    return `<svg class="banner-svg" viewBox="0 0 360 140" preserveAspectRatio="xMidYMid slice">
-      ${waves}${stars}
+  const map = {
+    "banner-1": `<svg width="100%" height="100%" viewBox="0 0 360 140" preserveAspectRatio="xMidYMid slice">
+      ${waves}${sparkles}
       <rect x="130" y="94" width="100" height="10" rx="3" fill="#4338CA"/>
       <rect x="140" y="58" width="12" height="36" rx="2" fill="#5B46F6"/>
       <rect x="162" y="58" width="12" height="36" rx="2" fill="#4F46E5"/>
@@ -237,12 +967,9 @@ function getBannerSvg(theme) {
       <path d="M124 58 L180 30 L236 58 Z" fill="#3730A3"/>
       <rect x="178" y="15" width="3" height="16" fill="#3730A3"/>
       <path d="M181 15 L202 20 L181 26 Z" fill="#6366F1"/>
-    </svg>`;
-  }
-
-  if (theme === "data") {
-    return `<svg class="banner-svg" viewBox="0 0 360 140" preserveAspectRatio="xMidYMid slice">
-      ${waves}${stars}
+    </svg>`,
+    "banner-2": `<svg width="100%" height="100%" viewBox="0 0 360 140" preserveAspectRatio="xMidYMid slice">
+      ${waves}${sparkles}
       <rect x="112" y="34" width="106" height="66" rx="9" fill="#2563EB"/>
       <rect x="120" y="42" width="90" height="48" rx="4" fill="#EFF6FF"/>
       <rect x="132" y="66" width="12" height="18" rx="2" fill="#60A5FA"/>
@@ -252,12 +979,9 @@ function getBannerSvg(theme) {
       <rect x="206" y="66" width="48" height="30" rx="6" fill="#2563EB"/>
       <ellipse cx="230" cy="96" rx="24" ry="8" fill="#1D4ED8"/>
       <path d="M206 81 Q230 89 254 81" stroke="#93C5FD" stroke-width="2" fill="none"/>
-    </svg>`;
-  }
-
-  if (theme === "comm") {
-    return `<svg class="banner-svg" viewBox="0 0 360 140" preserveAspectRatio="xMidYMid slice">
-      ${waves}${stars}
+    </svg>`,
+    "banner-3": `<svg width="100%" height="100%" viewBox="0 0 360 140" preserveAspectRatio="xMidYMid slice">
+      ${waves}${sparkles}
       <rect x="110" y="32" width="100" height="54" rx="14" fill="#0F766E"/>
       <polygon points="134,86 150,86 130,104" fill="#0F766E"/>
       <rect x="126" y="48" width="58" height="5" rx="2.5" fill="#CCFBF1"/>
@@ -267,413 +991,1043 @@ function getBannerSvg(theme) {
       <circle cx="196" cy="79" r="4" fill="#FFFFFF"/>
       <circle cx="212" cy="79" r="4" fill="#FFFFFF"/>
       <circle cx="228" cy="79" r="4" fill="#FFFFFF"/>
-    </svg>`;
-  }
-
-  return `<svg class="banner-svg" viewBox="0 0 360 140" preserveAspectRatio="xMidYMid slice">
-    ${waves}${stars}
-    <rect x="122" y="34" width="116" height="72" rx="12" fill="#D97706"/>
-    <rect x="130" y="44" width="100" height="52" rx="6" fill="#FFFBEB"/>
-    <circle cx="156" cy="70" r="9" fill="#F59E0B"/>
-    <circle cx="204" cy="58" r="8" fill="#5B46F6"/>
-    <circle cx="204" cy="82" r="8" fill="#0D9488"/>
-    <line x1="164" y1="67" x2="196" y2="60" stroke="#92400E" stroke-width="2.5"/>
-    <line x1="164" y1="73" x2="196" y2="80" stroke="#92400E" stroke-width="2.5"/>
-  </svg>`;
-}
-
-function renderIdentity() {
-  const firstName = (appState.name || "Learner").trim().split(/\s+/)[0];
-  const initials = (appState.name || "GS")
-    .split(/\s+/)
-    .slice(0, 2)
-    .map(p => p[0]?.toUpperCase() || "")
-    .join("");
-
-  document.getElementById("greeting-heading").textContent = `Welcome back, ${firstName}!`;
-  document.getElementById("sidebar-user-name").textContent = appState.name;
-  document.getElementById("sidebar-user-role").textContent = appState.role;
-  document.getElementById("sidebar-avatar").textContent = initials || "GS";
-}
-
-function renderKpis() {
-  const domains = Object.keys(appState.mastery);
-  const completed = domains.filter(d => getGap(d) === 0).length;
-  const inProgress = domains.filter(d => {
-    const m = appState.mastery[d] || 0;
-    return m > 0 && getGap(d) > 0;
-  }).length;
-  const gaps = domains.filter(d => getGap(d) > 0).length;
-  const avg = Math.round(domains.reduce((sum, d) => sum + (appState.mastery[d] || 0), 0) / domains.length);
-
-  const kpis = [
-    {
-      label: "Completed Courses",
-      value: completed,
-      sub: `of ${COURSES.length} courses`,
-      tone: "green",
-      stroke: "#16A34A",
-      spark: "M2 22 L16 14 L30 18 L44 8 L58 12 L72 4",
-      icon: `<path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/>`
-    },
-    {
-      label: "In Progress",
-      value: inProgress,
-      sub: "Active courses",
-      tone: "blue",
-      stroke: "#2563EB",
-      spark: "M2 20 L18 15 L32 19 L48 10 L62 14 L72 7",
-      icon: `<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>`
-    },
-    {
-      label: "Skill Gaps",
-      value: gaps,
-      sub: "Below target",
-      tone: "amber",
-      stroke: "#D97706",
-      spark: "M2 22 L18 12 L34 19 L50 14 L72 8",
-      icon: `<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/>`
-    },
-    {
-      label: "Avg. Mastery",
-      value: `${avg}%`,
-      sub: `Across ${domains.length} skills`,
-      tone: "purple",
-      stroke: "#5B46F6",
-      spark: "M2 22 L18 18 L34 13 L50 16 L72 5",
-      icon: `<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>`
-    }
-  ];
-
-  document.getElementById("kpi-grid").innerHTML = kpis.map(k => `
-    <div class="kpi-card">
-      <div class="kpi-top">
-        <div class="kpi-icon ${k.tone}">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${k.icon}</svg>
-        </div>
-        <span class="kpi-label">${k.label}</span>
-      </div>
-      <div class="kpi-bottom">
-        <div>
-          <div class="kpi-value">${k.value}</div>
-          <div class="kpi-sub">${k.sub}</div>
-        </div>
-        <svg width="74" height="26" viewBox="0 0 74 26" fill="none">
-          <path d="${k.spark}" stroke="${k.stroke}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-      </div>
-    </div>
-  `).join("");
-}
-
-function buildCourseCard(course) {
-  const gap = getGap(course.domain);
-  const current = appState.mastery[course.domain] || 0;
-  const isSaved = appState.savedIds.includes(course.id);
-  const ctaText = current > 35 && gap > 0 ? "Continue Learning →" : "Start Learning →";
-
-  return `
-    <article class="course-card">
-      <div class="card-banner ${course.theme}">
-        ${getBannerSvg(course.theme)}
-        <button class="bookmark-btn ${isSaved ? "saved" : ""}" data-bookmark="${course.id}" aria-label="Bookmark course">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="${isSaved ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2">
-            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
-          </svg>
-        </button>
-      </div>
-      <div class="card-body">
-        <div class="card-meta-top">
-          <span class="domain-pill ${course.theme}">${course.domain}</span>
-          <span class="gap-label">${gap} pt gap</span>
-        </div>
-        <h3 class="card-title">${course.title}</h3>
-        <div class="card-provider">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
-          </svg>
-          <span>${course.duration} &nbsp;•&nbsp; ${course.provider}</span>
-        </div>
-        <button class="card-cta" data-open-course="${course.id}">${ctaText}</button>
-      </div>
-    </article>
-  `;
-}
-
-function renderCourses() {
-  const sortedByGap = [...COURSES].sort((a, b) => getGap(b.domain) - getGap(a.domain));
-  document.getElementById("recommendations-grid").innerHTML = sortedByGap.slice(0, 3).map(buildCourseCard).join("");
-
-  const query = (document.getElementById("library-search")?.value || "").trim().toLowerCase();
-  const filteredLib = sortedByGap.filter(c =>
-    !query || c.title.toLowerCase().includes(query) || c.domain.toLowerCase().includes(query)
-  );
-  document.getElementById("library-grid").innerHTML = filteredLib.map(buildCourseCard).join("");
-
-  const savedCourses = COURSES.filter(c => appState.savedIds.includes(c.id));
-  document.getElementById("saved-grid").innerHTML = savedCourses.length
-    ? savedCourses.map(buildCourseCard).join("")
-    : `<p class="greeting-subtitle">No bookmarked courses yet. Click the bookmark icon on any course card to save it here.</p>`;
-}
-
-function renderCompetencies() {
-  const html = Object.keys(appState.mastery).map(domain => {
-    const current = appState.mastery[domain] || 0;
-    const target = getTarget(domain);
-    return `
-      <div class="comp-row">
-        <div class="comp-row-top">
-          <span class="comp-name">${domain}</span>
-          <span class="comp-score"><strong>${current}%</strong> &nbsp;/&nbsp; ${target}% target</span>
-        </div>
-        <div class="progress-track">
-          <div class="progress-fill" style="width: ${Math.min(100, current)}%"></div>
-        </div>
-      </div>
-    `;
-  }).join("");
-
-  document.getElementById("competency-overview-list").innerHTML = html;
-  document.getElementById("analytics-full-list").innerHTML = html;
-}
-
-function renderLearningPath() {
-  const filter = appState.pathFilter;
-  const list = [...COURSES]
-    .filter(c => filter === "all" || c.track === filter)
-    .sort((a, b) => getGap(b.domain) - getGap(a.domain));
-
-  document.getElementById("path-subtitle").textContent =
-    `Priority order for a ${appState.role}. Select a step to review notes and practice questions.`;
-
-  document.getElementById("learning-path-list").innerHTML = list.map((c, idx) => {
-    const gap = getGap(c.domain);
-    const current = appState.mastery[c.domain] || 0;
-    const status = gap === 0 ? "Completed" : current > 35 ? "In progress" : "Not started";
-    return `
-      <div class="path-row" data-open-course="${c.id}">
-        <div class="path-left">
-          <div class="path-step-badge">${idx + 1}</div>
-          <div>
-            <div class="card-title" style="margin-bottom: 2px;">${c.title}</div>
-            <div class="gap-label">${gap} point gap &nbsp;•&nbsp; ${status}</div>
-          </div>
-        </div>
-        <span>→</span>
-      </div>
-    `;
-  }).join("");
-}
-
-function initQuizGenerator() {
-  const select = document.getElementById("quiz-module-select");
-  select.innerHTML = COURSES.map(c => `<option value="${c.id}">${c.title} (${c.domain})</option>`).join("");
-}
-
-function renderGeneratedQuiz(courseId, customText) {
-  const course = COURSES.find(c => c.id === courseId) || COURSES[0];
-  const questions = [...course.mcqs];
-
-  if (customText && customText.trim().length > 20) {
-    const snippet = customText.trim().slice(0, 90);
-    questions.unshift({
-      q: `Based on your uploaded excerpt ("${snippet}..."), which verification rule applies before official publication?`,
-      options: [
-        "Cross-check definitions, coverage, and metadata against authoritative circulars",
-        "Publish unverified figures without source attribution",
-        "Omit methodology notes from the final brief",
-        "Skip stakeholder validation"
-      ],
-      answer: 0
-    });
-  }
-
-  const stage = document.getElementById("quiz-stage");
-  stage.innerHTML = questions.map((item, qIdx) => `
-    <div class="mcq-card">
-      <strong>Q${qIdx + 1}. ${item.q}</strong>
-      <div class="mcq-options">
-        ${item.options.map((opt, oIdx) => `
-          <button type="button" class="mcq-opt" data-q="${qIdx}" data-opt="${oIdx}" data-ans="${item.answer}" data-domain="${course.domain}">
-            ${opt}
-          </button>
-        `).join("")}
-      </div>
-    </div>
-  `).join("");
-}
-
-function switchView(viewId) {
-  document.querySelectorAll(".nav-item[data-view]").forEach(btn => {
-    btn.classList.toggle("active", btn.dataset.view === viewId);
-  });
-  document.querySelectorAll(".view-section").forEach(sec => {
-    sec.classList.toggle("active", sec.id === `view-${viewId}`);
-  });
-  document.getElementById("sidebar").classList.remove("open");
-}
-
-function openCourseModal(courseId) {
-  const course = COURSES.find(c => c.id === courseId);
-  if (!course) return;
-
-  document.getElementById("course-modal-banner").innerHTML =
-    `<div class="card-banner ${course.theme}">${getBannerSvg(course.theme)}</div>`;
-  document.getElementById("course-modal-title").textContent = course.title;
-  document.getElementById("course-modal-meta").textContent =
-    `${course.domain} • ${course.duration} • ${getGap(course.domain)} pt gap remaining`;
-  document.getElementById("course-modal-notes").innerHTML =
-    `<ul>${course.notes.map(n => `<li>${n}</li>`).join("")}</ul>`;
-  document.getElementById("course-igot-link").href = course.igotUrl;
-  document.getElementById("course-start-quiz-btn").onclick = () => {
-    document.getElementById("course-modal-backdrop").classList.remove("open");
-    switchView("quiz");
-    document.getElementById("quiz-module-select").value = course.id;
-    renderGeneratedQuiz(course.id, "");
+    </svg>`,
+    "banner-4": `<svg width="100%" height="100%" viewBox="0 0 360 140" preserveAspectRatio="xMidYMid slice">
+      ${waves}${sparkles}
+      <rect x="122" y="34" width="116" height="72" rx="12" fill="#D97706"/>
+      <rect x="130" y="44" width="100" height="52" rx="6" fill="#FFFBEB"/>
+      <circle cx="156" cy="70" r="9" fill="#F59E0B"/>
+      <circle cx="204" cy="58" r="8" fill="#5B46F6"/>
+      <circle cx="204" cy="82" r="8" fill="#0D9488"/>
+      <line x1="164" y1="67" x2="196" y2="60" stroke="#92400E" stroke-width="2.5"/>
+      <line x1="164" y1="73" x2="196" y2="80" stroke="#92400E" stroke-width="2.5"/>
+    </svg>`,
+    "banner-5": `<svg width="100%" height="100%" viewBox="0 0 360 140" preserveAspectRatio="xMidYMid slice">
+      ${waves}${sparkles}
+      <rect x="118" y="32" width="124" height="76" rx="12" fill="#7C3AED"/>
+      <rect x="126" y="42" width="108" height="56" rx="6" fill="#F5F3FF"/>
+      <path d="M156 62 L144 70 L156 78 M204 62 L216 70 L204 78 M185 58 L175 82" stroke="#5B46F6" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    </svg>`
   };
-
-  document.getElementById("course-modal-backdrop").classList.add("open");
+  return map[banner] || map["banner-1"];
 }
 
 function refreshAll() {
-  renderIdentity();
-  renderKpis();
-  renderCourses();
+  const u = getCurrentUser();
+  if (!u) return;
+
+  const firstName = u.name.split(" ")[0];
+  const initials = getInitials(u.name);
+  document.getElementById("welcome-title").textContent = `Welcome back, ${firstName}!`;
+  document.getElementById("welcome-sub").textContent = `Role: ${u.role} • Focus: ${u.interests || "All Domains"}`;
+  document.getElementById("sidebar-name").textContent = u.name;
+  document.getElementById("sidebar-role").textContent = u.role;
+  document.getElementById("sidebar-avatar").textContent = initials;
+  document.getElementById("top-avatar").textContent = initials;
+  document.getElementById("saved-count-badge").textContent = u.saved.length;
+  document.getElementById("streak-pill").textContent = `🔥 ${u.streakDays || 1}d • ${u.xp || 0} XP`;
+
+  const missedBtn = document.getElementById("missed-retest-btn");
+  const missedCountEl = document.getElementById("missed-count");
+  if (missedBtn && missedCountEl) {
+    const mLen = (u.missedQuestions || []).length;
+    missedCountEl.textContent = mLen;
+    missedBtn.style.display = mLen > 0 ? "inline-flex" : "none";
+  }
+
+  let completed = 0, inProgress = 0, skillGaps = 0, sumMastery = 0;
+  ALL_COURSES.forEach(c => {
+    const m = u.mastery[c.id] || 0;
+    sumMastery += m;
+    if (m >= c.target) completed += 1;
+    else if (m > 0) inProgress += 1;
+    if (m < c.target) skillGaps += 1;
+  });
+
+  document.getElementById("kpi-completed").textContent = completed;
+  document.getElementById("kpi-completed-sub").textContent = `of ${ALL_COURSES.length} tracks`;
+  document.getElementById("kpi-progress").textContent = inProgress;
+  document.getElementById("kpi-gaps").textContent = skillGaps;
+  document.getElementById("kpi-mastery").textContent = `${Math.round(sumMastery / ALL_COURSES.length)}%`;
+
+  renderRecommendations();
+  renderLibrary();
+  renderSaved();
   renderCompetencies();
   renderLearningPath();
+  renderHistoryTable();
+  renderInterviewBank();
+  renderAnalyticsCharts();
+  if (u.roleAnalysis) renderRoleReadinessResult(u.roleAnalysis);
+  syncQuizDropdown();
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-  initQuizGenerator();
-  refreshAll();
+/* Interactive Chart.js Radar & Score Trend Charts */
+function renderAnalyticsCharts() {
+  const u = getCurrentUser();
+  if (!u || !window.Chart) return;
 
-  document.querySelectorAll(".nav-item[data-view]").forEach(btn => {
-    btn.addEventListener("click", () => switchView(btn.dataset.view));
-  });
-  document.querySelectorAll("[data-nav]").forEach(btn => {
-    btn.addEventListener("click", () => switchView(btn.dataset.nav));
-  });
+  const radarCanvas = document.getElementById("radar-chart");
+  const trendCanvas = document.getElementById("trend-chart");
+  if (!radarCanvas || !trendCanvas) return;
 
-  document.getElementById("mobile-menu-btn")?.addEventListener("click", () => {
-    document.getElementById("sidebar").classList.toggle("open");
-  });
+  const categories = ["Computer Science & DSA", "Software & Web Development", "AI & Data", "Cloud, Infrastructure & Security", "Testing, Product & Design", "Official Statistics"];
+  const shortLabels = ["CS & DSA", "Software/Web", "AI & Data", "Cloud & Sec", "Product/QA", "MoSPI Stats"];
 
-  document.getElementById("take-assessment-btn").addEventListener("click", () => {
-    switchView("quiz");
-    renderGeneratedQuiz(COURSES[0].id, "");
+  const currentAvgs = categories.map(cat => {
+    const items = ALL_COURSES.filter(c => c.category === cat);
+    return Math.round(items.reduce((s, c) => s + (u.mastery[c.id] || 0), 0) / items.length);
   });
 
-  document.body.addEventListener("click", (e) => {
-    const bookmarkBtn = e.target.closest("[data-bookmark]");
-    if (bookmarkBtn) {
-      const id = bookmarkBtn.dataset.bookmark;
-      if (appState.savedIds.includes(id)) {
-        appState.savedIds = appState.savedIds.filter(x => x !== id);
-      } else {
-        appState.savedIds.push(id);
-      }
-      saveState();
-      renderCourses();
-      return;
-    }
+  const targetAvgs = categories.map(cat => {
+    const items = ALL_COURSES.filter(c => c.category === cat);
+    return Math.round(items.reduce((s, c) => s + c.target, 0) / items.length);
+  });
 
-    const openCourseBtn = e.target.closest("[data-open-course]");
-    if (openCourseBtn) {
-      openCourseModal(openCourseBtn.dataset.openCourse);
-      return;
-    }
-
-    const mcqBtn = e.target.closest(".mcq-opt");
-    if (mcqBtn) {
-      const parent = mcqBtn.parentElement;
-      if (parent.dataset.answered) return;
-      parent.dataset.answered = "1";
-      const chosen = Number(mcqBtn.dataset.opt);
-      const ans = Number(mcqBtn.dataset.ans);
-      parent.querySelectorAll(".mcq-opt").forEach((b, i) => {
-        if (i === ans) b.classList.add("correct");
-        else if (i === chosen) b.classList.add("wrong");
-      });
-      if (chosen === ans) {
-        const domain = mcqBtn.dataset.domain;
-        appState.mastery[domain] = Math.min(100, (appState.mastery[domain] || 0) + 5);
-        saveState();
-        refreshAll();
-      }
+  if (radarChartInstance) radarChartInstance.destroy();
+  radarChartInstance = new Chart(radarCanvas, {
+    type: "radar",
+    data: {
+      labels: shortLabels,
+      datasets: [
+        {
+          label: "Current Mastery %",
+          data: currentAvgs,
+          backgroundColor: "rgba(91, 70, 246, 0.22)",
+          borderColor: "#5b46f6",
+          borderWidth: 2
+        },
+        {
+          label: "Role Target %",
+          data: targetAvgs,
+          backgroundColor: "rgba(16, 185, 129, 0.10)",
+          borderColor: "#10b981",
+          borderDash: [4, 4],
+          borderWidth: 2
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: { r: { min: 0, max: 100, ticks: { stepSize: 25 } } }
     }
   });
 
-  document.getElementById("library-search").addEventListener("input", renderCourses);
-  document.querySelectorAll("#track-filter-pills .pill").forEach(pill => {
-    pill.addEventListener("click", () => {
-      document.querySelectorAll("#track-filter-pills .pill").forEach(p => p.classList.remove("active"));
-      pill.classList.add("active");
-      appState.pathFilter = pill.dataset.filter;
-      renderLearningPath();
+  const hist = (u.history || []).slice(-10);
+  const trendLabels = hist.length ? hist.map((_, i) => `Attempt ${i + 1}`) : ["Baseline"];
+  const trendScores = hist.length ? hist.map(h => h.pct) : [Math.round(currentAvgs.reduce((a, b) => a + b, 0) / currentAvgs.length)];
+
+  if (trendChartInstance) trendChartInstance.destroy();
+  trendChartInstance = new Chart(trendCanvas, {
+    type: "line",
+    data: {
+      labels: trendLabels,
+      datasets: [{
+        label: "Quiz Score %",
+        data: trendScores,
+        borderColor: "#5b46f6",
+        backgroundColor: "rgba(91, 70, 246, 0.15)",
+        tension: 0.35,
+        fill: true
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: { y: { min: 0, max: 100 } }
+    }
+  });
+}
+
+/* Printable Competency Certificate / Report */
+function downloadCompetencyReport() {
+  switchView("view-analytics", "Analytics & History", document.querySelector('[data-view="view-analytics"]'));
+  setTimeout(() => window.print(), 200);
+}
+
+function syncQuizDropdown() {
+  const sel = document.getElementById("quiz-module-select");
+  if (!sel) return;
+  const prev = sel.value;
+  sel.innerHTML = "";
+
+  if (uploadedDocs.length > 0) {
+    const grpDoc = document.createElement("optgroup");
+    grpDoc.label = "Uploaded Documents (AI Generated)";
+    uploadedDocs.forEach(d => {
+      const opt = document.createElement("option");
+      opt.value = `doc:${d.id}`;
+      opt.textContent = `📄 ${d.title} (${d.content.length.toLocaleString()} chars)`;
+      grpDoc.appendChild(opt);
     });
+    sel.appendChild(grpDoc);
+  }
+
+  const categories = ["Computer Science & DSA", "Software & Web Development", "AI & Data", "Cloud, Infrastructure & Security", "Testing, Product & Design", "Official Statistics"];
+  categories.forEach(cat => {
+    const grp = document.createElement("optgroup");
+    grp.label = `${cat} Role Quizzes`;
+    ALL_COURSES.filter(c => c.category === cat).forEach(c => {
+      const opt = document.createElement("option");
+      opt.value = String(c.id);
+      opt.textContent = `${c.title} Role Quiz`;
+      grp.appendChild(opt);
+    });
+    sel.appendChild(grp);
   });
 
-  document.getElementById("generate-quiz-btn").addEventListener("click", () => {
-    renderGeneratedQuiz(
-      document.getElementById("quiz-module-select").value,
-      document.getElementById("quiz-source-text").value
-    );
+  const grpInt = document.createElement("optgroup");
+  grpInt.label = "Domain & Interview Practice";
+  const optInt = document.createElement("option");
+  optInt.value = "interview:all";
+  optInt.textContent = "🎯 All Domain & DSA Interview Questions";
+  grpInt.appendChild(optInt);
+  sel.appendChild(grpInt);
+
+  if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+}
+
+function buildCourseCard(c) {
+  const u = getCurrentUser();
+  const m = u.mastery[c.id] || 0;
+  const gap = Math.max(0, c.target - m);
+  const isSaved = u.saved.includes(c.id);
+  const btnLabel = m >= c.target ? "Review Role Quiz →" : "Start Learning →";
+
+  return `
+    <div class="course-card">
+      <div class="card-banner ${c.banner}" style="cursor:pointer;" onclick="openCourseDrawer('${c.id}')">
+        ${getCourseSvg(c.banner)}
+        <button class="bookmark-btn ${isSaved ? "saved" : ""}" title="Toggle Saved Course" onclick="event.stopPropagation();toggleSave('${c.id}')">${isSaved ? "★" : "☆"}</button>
+      </div>
+      <div class="card-body">
+        <div class="tag-row">
+          <span class="skill-tag">${escapeHtml(c.category)}</span>
+          <span class="gap-tag">${gap > 0 ? `${gap} pt gap` : "Target Met"}</span>
+        </div>
+        <div class="card-title" style="cursor:pointer;" onclick="openCourseDrawer('${c.id}')">${escapeHtml(c.title)}</div>
+        <div style="font-size:0.8rem;color:var(--muted);line-height:1.4;">${escapeHtml(c.summary)}</div>
+        <div class="card-meta">◷ ${c.duration} &nbsp;•&nbsp; Mastery: ${m}% / ${c.target}%</div>
+        <div style="display:flex;gap:8px;margin-top:auto;">
+          <button class="btn btn-outline" style="padding:8px 10px;font-size:0.8rem;" onclick="openCourseDrawer('${c.id}')">Quick Revision</button>
+          <button class="btn" style="flex:1;padding:8px 10px;font-size:0.82rem;" onclick="launchQuiz('${c.id}', false)">${btnLabel}</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderRecommendations() {
+  const u = getCurrentUser();
+  const selectedCourse = ALL_COURSES.find(c => c.title.toLowerCase() === (u.role || "").toLowerCase());
+  const profTokens = `${u.role} ${u.interests || ""}`.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2);
+
+  const scored = ALL_COURSES.map(c => {
+    const isExactRole = selectedCourse && c.id === selectedCourse.id ? 200 : 0;
+    const isDsa = c.id === "cs-dsa" ? 90 : 0;
+    const isSameCategory = selectedCourse && c.category === selectedCourse.category ? 60 : 0;
+    const hay = `${c.title} ${c.category} ${c.summary}`.toLowerCase();
+    const relevance = profTokens.reduce((acc, tok) => acc + (hay.includes(tok) ? 25 : 0), 0);
+    const gap = Math.max(0, c.target - (u.mastery[c.id] || 0));
+    return { c, score: isExactRole + isDsa + isSameCategory + relevance + gap };
+  }).sort((a, b) => b.score - a.score);
+
+  document.getElementById("rec-grid").innerHTML = scored.slice(0, 6).map(x => buildCourseCard(x.c)).join("");
+}
+
+function renderLibrary() {
+  const q = (document.getElementById("lib-search")?.value || "").toLowerCase();
+  const cat = document.getElementById("lib-cat")?.value || "all";
+  const filtered = ALL_COURSES.filter(c =>
+    (cat === "all" || c.category === cat) &&
+    (c.title.toLowerCase().includes(q) || c.category.toLowerCase().includes(q) || c.summary.toLowerCase().includes(q))
+  );
+  document.getElementById("library-grid").innerHTML = filtered.map(buildCourseCard).join("");
+}
+
+function renderSaved() {
+  const u = getCurrentUser();
+  const cat = document.getElementById("saved-cat")?.value || "all";
+  const savedCourses = ALL_COURSES.filter(c => u.saved.includes(c.id) && (cat === "all" || c.category === cat));
+  const el = document.getElementById("saved-grid");
+  el.innerHTML = savedCourses.length
+    ? savedCourses.map(buildCourseCard).join("")
+    : `<p style="color:var(--muted);">No saved courses in this category. Click ☆ on any card in Course Library to bookmark it.</p>`;
+}
+
+function renderCompetencies() {
+  const u = getCurrentUser();
+  const grid = document.getElementById("comp-grid");
+  const analyticsGrid = document.getElementById("analytics-comp-grid");
+
+  const selectedCourse = ALL_COURSES.find(c => c.title.toLowerCase() === (u.role || "").toLowerCase());
+  const prioritized = [...ALL_COURSES].sort((a, b) => {
+    const aScore = (selectedCourse && a.id === selectedCourse.id ? 3 : 0) + (a.id === "cs-dsa" ? 2 : 0) + (selectedCourse && a.category === selectedCourse.category ? 1 : 0);
+    const bScore = (selectedCourse && b.id === selectedCourse.id ? 3 : 0) + (b.id === "cs-dsa" ? 2 : 0) + (selectedCourse && b.category === selectedCourse.category ? 1 : 0);
+    return bScore - aScore;
   });
 
-  document.getElementById("tutor-form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const input = document.getElementById("tutor-input");
-    const q = input.value.trim();
-    if (!q) return;
-    const feed = document.getElementById("tutor-feed");
-    feed.innerHTML += `<div class="chat-msg user">${q.replace(/</g, "&lt;")}</div>`;
-    input.value = "";
+  const renderBars = (list) => list.map(c => {
+    const m = u.mastery[c.id] || 0;
+    return `
+      <div class="comp-item">
+        <div class="comp-labels">
+          <strong>${escapeHtml(c.title)}</strong>
+          <span style="color:var(--muted);">${m}% / ${c.target}% target</span>
+        </div>
+        <div class="comp-track"><div class="comp-fill" style="width:${Math.min(100, m)}%"></div></div>
+      </div>
+    `;
+  }).join("");
 
-    const topGapDomain = Object.keys(appState.mastery).sort((a, b) => getGap(b) - getGap(a))[0];
-    const reply = `For your current role (${appState.role}), your highest priority gap is ${topGapDomain} (${getGap(topGapDomain)} pts below target). Review its quick revision notes or practice MCQs in the Quiz Generator to increase mastery.`;
-    feed.innerHTML += `<div class="chat-msg bot">${reply}</div>`;
-    feed.scrollTop = feed.scrollHeight;
-  });
+  grid.innerHTML = renderBars(prioritized.slice(0, 8));
+  if (analyticsGrid) analyticsGrid.innerHTML = renderBars(ALL_COURSES);
+}
 
-  const profileModal = document.getElementById("profile-modal-backdrop");
-  document.getElementById("open-profile-modal").addEventListener("click", () => {
-    document.getElementById("profile-display-name").value = appState.name;
-    document.getElementById("profile-role-select").value = appState.role;
-    profileModal.classList.add("open");
-  });
-  document.getElementById("close-profile-modal").addEventListener("click", () => profileModal.classList.remove("open"));
-  document.getElementById("close-course-modal").addEventListener("click", () => {
-    document.getElementById("course-modal-backdrop").classList.remove("open");
-  });
+function renderHistoryTable() {
+  const u = getCurrentUser();
+  const tbody = document.getElementById("history-tbody");
+  if (!tbody) return;
+  if (!u.history || u.history.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="5" style="color:var(--muted);">No quizzes attempted yet. Take any role, DSA, document, or interview quiz to record your progress!</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = [...u.history].reverse().map(h => `
+    <tr>
+      <td><strong>${escapeHtml(h.title)}</strong></td>
+      <td>${escapeHtml(h.type)}</td>
+      <td>${h.score} / ${h.total}</td>
+      <td><span class="skill-tag">${h.pct}%</span></td>
+      <td style="color:var(--muted);">${escapeHtml(h.date)}</td>
+    </tr>
+  `).join("");
+}
 
-  document.getElementById("learner-profile-form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    appState.name = document.getElementById("profile-display-name").value.trim() || "Learner";
-    appState.role = document.getElementById("profile-role-select").value;
-    saveState();
-    refreshAll();
-    profileModal.classList.remove("open");
+function toggleSave(id) {
+  updateCurrentUser(u => {
+    if (u.saved.includes(id)) u.saved = u.saved.filter(x => x !== id);
+    else u.saved.push(id);
   });
+}
 
-  document.getElementById("reset-sample-btn").addEventListener("click", () => {
-    Object.keys(appState.mastery).forEach(k => { appState.mastery[k] = 0; });
-    appState.savedIds = [];
-    saveState();
-    refreshAll();
-    profileModal.classList.remove("open");
-  });
+function switchView(viewId, titleText, btn) {
+  document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+  document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+  document.getElementById(viewId).classList.add("active");
+  document.getElementById("page-title").textContent = titleText;
+  if (btn) btn.classList.add("active");
+  if (viewId === "view-analytics") renderAnalyticsCharts();
+}
 
-  const devModal = document.getElementById("dev-modal-backdrop");
-  document.addEventListener("keydown", (e) => {
-    if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "d") {
-      e.preventDefault();
-      document.getElementById("dev-api-url").value = localStorage.getItem("gyana_backend_url") || "";
-      devModal.classList.add("open");
+/* Role Criteria Real PDF/DOCX/TXT Extraction */
+async function handleRoleFileSelected() {
+  const fileInput = document.getElementById("role-file");
+  const statusEl = document.getElementById("role-file-status");
+  if (!fileInput.files.length) return;
+  const f = fileInput.files[0];
+  statusEl.textContent = `Extracting text from '${f.name}'...`;
+  const extracted = await extractTextFromFile(f);
+  if (extracted) {
+    document.getElementById("role-text").value = extracted;
+    statusEl.textContent = `✓ Extracted ${extracted.length.toLocaleString()} characters from '${f.name}'. Click Analyze below.`;
+  } else {
+    statusEl.textContent = `Loaded '${f.name}'.`;
+  }
+}
+
+function clearRoleCriteria() {
+  const fileInput = document.getElementById("role-file");
+  const textArea = document.getElementById("role-text");
+  const statusEl = document.getElementById("role-file-status");
+  const box = document.getElementById("role-result-box");
+  if (fileInput) fileInput.value = "";
+  if (textArea) textArea.value = "";
+  if (statusEl) statusEl.textContent = "";
+  if (box) {
+    box.style.display = "none";
+    box.innerHTML = "";
+  }
+  updateCurrentUser(usr => { usr.roleAnalysis = null; });
+}
+
+async function analyzeRoleCriteria() {
+  const fileInput = document.getElementById("role-file");
+  const textArea = document.getElementById("role-text");
+  let criteriaText = textArea.value.trim();
+  let sourceFileName = "";
+
+  if (fileInput.files.length > 0) {
+    const f = fileInput.files[0];
+    sourceFileName = f.name;
+    if (!criteriaText) {
+      criteriaText = await extractTextFromFile(f);
+      if (criteriaText) textArea.value = criteriaText;
     }
+    if (!criteriaText) criteriaText = f.name;
+  }
+
+  if (!criteriaText) {
+    alert("Please upload a Role Criteria / Job Description file or paste the required skills.");
+    return;
+  }
+
+  const lower = criteriaText.toLowerCase();
+  const u = getCurrentUser();
+
+  const roleContextWords = [
+    "role", "responsibilities", "qualifications", "requirements", "competency", "competencies",
+    "skills", "proficiency", "experience", "developer", "engineer", "analyst", "architect",
+    "manager", "designer", "administrator", "scientist", "mospi", "statistical", "igot",
+    "dsa", "algorithms", "backend", "frontend", "cloud", "security", "database", "target"
+  ];
+  const hasRoleContext = roleContextWords.some(w => lower.includes(w));
+  const matched = ALL_COURSES.filter(c => c.keywords.some(kw => lower.includes(kw)));
+
+  if (!hasRoleContext || matched.length === 0) {
+    const invalidAnalysis = {
+      invalid: true,
+      fileName: sourceFileName || "Pasted Text",
+      snippet: criteriaText.slice(0, 140) + (criteriaText.length > 140 ? "..." : "")
+    };
+    updateCurrentUser(usr => { usr.roleAnalysis = invalidAnalysis; });
+    return;
+  }
+
+  const pctMatch = criteriaText.match(/(\d{2})\s*%/);
+  const customBenchmark = pctMatch ? Math.min(95, Math.max(60, parseInt(pctMatch[1], 10))) : null;
+
+  const breakdown = matched.slice(0, 8).map(c => {
+    const current = u.mastery[c.id] || 0;
+    const required = customBenchmark || c.target;
+    const gap = Math.max(0, required - current);
+    return {
+      courseId: c.id,
+      skill: c.category,
+      title: c.title,
+      current,
+      required,
+      gap,
+      needToLearn: c.summary
+    };
   });
-  document.getElementById("close-dev-modal").addEventListener("click", () => devModal.classList.remove("open"));
-  document.getElementById("save-dev-config").addEventListener("click", () => {
-    localStorage.setItem("gyana_backend_url", document.getElementById("dev-api-url").value.trim());
-    devModal.classList.remove("open");
+
+  const avgCurrent = Math.round(breakdown.reduce((s, b) => s + b.current, 0) / breakdown.length);
+  const avgRequired = Math.round(breakdown.reduce((s, b) => s + b.required, 0) / breakdown.length);
+
+  const analysis = {
+    invalid: false,
+    roleSnippet: criteriaText.slice(0, 140) + (criteriaText.length > 140 ? "..." : ""),
+    avgCurrent,
+    avgRequired,
+    breakdown
+  };
+
+  updateCurrentUser(usr => { usr.roleAnalysis = analysis; });
+}
+
+function renderRoleReadinessResult(analysis) {
+  const box = document.getElementById("role-result-box");
+  if (!box || !analysis) return;
+  box.style.display = "block";
+
+  if (analysis.invalid) {
+    box.innerHTML = `
+      <div class="panel" style="border-left:4px solid var(--red);background:rgba(239,68,68,0.06);">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+          <div>
+            <span class="skill-tag" style="background:rgba(239,68,68,0.14);color:var(--red);">Invalid Role Criteria Document</span>
+            <h3 style="margin-top:8px;font-size:1.12rem;color:var(--red);">No Role Requirements or Competency Criteria Detected</h3>
+            <p style="color:var(--muted);font-size:0.88rem;margin-top:6px;line-height:1.5;">
+              The uploaded input (<strong>${escapeHtml(analysis.fileName)}</strong>: <em>"${escapeHtml(analysis.snippet)}"</em>) does not contain job role requirements, target competencies, or technical skill criteria. Please upload a valid Role Description / Competency Matrix or paste required skills above.
+            </p>
+          </div>
+          <button class="btn btn-outline" onclick="clearRoleCriteria()">Clear & Upload Valid Role Criteria</button>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  const ready = analysis.avgCurrent >= analysis.avgRequired;
+  box.innerHTML = `
+    <div class="panel" style="border-left:4px solid ${ready ? "var(--green)" : "var(--primary)"};">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+        <div>
+          <span class="skill-tag">Role Readiness Assessment</span>
+          <h3 style="margin-top:8px;font-size:1.2rem;">
+            Overall Readiness Rating: <span style="color:var(--primary);">${analysis.avgCurrent}%</span> current knowledge vs <span style="color:var(--green);">${analysis.avgRequired}%</span> required
+          </h3>
+          <p style="color:var(--muted);font-size:0.86rem;margin-top:4px;">Analyzed Criteria: "${escapeHtml(analysis.roleSnippet)}"</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-outline" onclick="clearRoleCriteria()">Clear</button>
+          <button class="btn" onclick="launchRoleDiagnostic()">☑ Take Role Diagnostic Quiz</button>
+        </div>
+      </div>
+
+      <h4 style="margin:18px 0 10px;font-size:1rem;">What You Need to Learn & Competency Rating Breakdown:</h4>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        ${analysis.breakdown.map(b => `
+          <div style="background:var(--surface-alt);border:1px solid var(--border);border-radius:12px;padding:14px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+              <strong>${escapeHtml(b.title)} (${escapeHtml(b.skill)})</strong>
+              <span class="skill-tag" style="background:${b.gap === 0 ? "var(--green-soft)" : "var(--amber-soft)"};color:${b.gap === 0 ? "var(--green)" : "var(--amber)"};">
+                You are at ${b.current}% • ${b.required}% required ${b.gap > 0 ? `(${b.gap}% gap)` : "(Benchmark Met)"}
+              </span>
+            </div>
+            <p style="font-size:0.86rem;color:var(--muted);margin-top:6px;"><strong>What You Need to Learn:</strong> ${escapeHtml(b.needToLearn)}</p>
+            <div style="margin-top:10px;display:flex;gap:8px;">
+              <button class="btn" style="padding:6px 12px;font-size:0.8rem;" onclick="launchQuiz('${b.courseId}', false)">Verify Knowledge via Role Quiz →</button>
+            </div>
+          </div>
+        `).join("")}
+      </div>
+    </div>
+  `;
+}
+
+function getSelectedQuestionCount() {
+  const customInput = document.getElementById("quiz-custom-count");
+  if (customInput && customInput.value.trim() !== "") {
+    return Math.min(100, Math.max(1, parseInt(customInput.value, 10) || 10));
+  }
+  return Math.min(100, Math.max(1, parseInt(document.getElementById("quiz-count")?.value || "5", 10)));
+}
+
+function launchRoleDiagnostic() {
+  const u = getCurrentUser();
+  const count = getSelectedQuestionCount();
+  const ids = (u.roleAnalysis?.breakdown || []).map(b => b.courseId);
+  const matched = ALL_COURSES.filter(c => ids.length === 0 || ids.includes(c.id));
+  const questions = finalizeQuestionOrder(matched.flatMap(c => c.fixedMcqs || [])).slice(0, count);
+
+  activeQuizSource = ids.length ? String(ids[0]) : "cs-dsa";
+  activeQuizTitle = "Role-Based Criteria Diagnostic Quiz";
+  activeQuiz = questions;
+  qIdx = 0;
+  qScore = 0;
+  switchView("view-quiz", "Quiz Generator", document.querySelector('[data-view="view-quiz"]'));
+  document.getElementById("quiz-header").textContent = `${activeQuizTitle} (${activeQuiz.length} Questions)`;
+  renderQuizStep();
+}
+
+/* Spaced-Repetition Missed Questions Queue */
+function launchMissedQuestionsQuiz() {
+  const u = getCurrentUser();
+  const missed = u?.missedQuestions || [];
+  if (!missed.length) {
+    alert("No missed questions saved! Answer questions in any quiz to build your review queue.");
+    return;
+  }
+  activeQuizSource = "missed:queue";
+  activeQuizTitle = "Spaced-Repetition Weakness Retest";
+  activeQuiz = finalizeQuestionOrder(missed);
+  qIdx = 0;
+  qScore = 0;
+  switchView("view-quiz", "Quiz Generator", document.querySelector('[data-view="view-quiz"]'));
+  document.getElementById("quiz-header").textContent = `${activeQuizTitle} (${activeQuiz.length} Questions)`;
+  renderQuizStep();
+}
+
+function renderInterviewBank() {
+  const box = document.getElementById("interview-list");
+  if (!box) return;
+  const domainFilter = document.getElementById("interview-domain")?.value || "all";
+  const items = INTERVIEW_BANK.filter(i => domainFilter === "all" || i.domain === domainFilter);
+
+  box.innerHTML = items.map((item, idx) => `
+    <div class="panel" style="margin-bottom:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;">
+        <span class="skill-tag">${escapeHtml(item.domain)}</span>
+        <button class="btn btn-outline" style="padding:5px 12px;font-size:0.8rem;" onclick="launchInterviewQuiz('${escapeHtml(item.domain)}')">Practice Domain Quiz →</button>
+      </div>
+      <h4 style="font-size:1.02rem;line-height:1.45;">Q${idx + 1}. ${escapeHtml(item.question)}</h4>
+      <details style="margin-top:10px;">
+        <summary style="cursor:pointer;color:var(--primary);font-weight:600;font-size:0.88rem;">Reveal Model Interview Answer</summary>
+        <div class="explanation" style="margin-top:8px;">${escapeHtml(item.modelAnswer)}</div>
+      </details>
+    </div>
+  `).join("");
+}
+
+function launchInterviewQuiz(domainFilter) {
+  const count = getSelectedQuestionCount();
+  const items = INTERVIEW_BANK.filter(i => !domainFilter || domainFilter === "all" || i.domain === domainFilter);
+  const baseMcqs = items.map(i => i.mcq);
+  const expanded = [...baseMcqs, ...ALL_COURSES.flatMap(c => c.fixedMcqs || [])];
+  activeQuizSource = "interview:all";
+  activeQuizTitle = `Domain & DSA Interview Quiz (${domainFilter || "All Domains"})`;
+  activeQuiz = finalizeQuestionOrder(expanded.slice(0, count));
+  qIdx = 0;
+  qScore = 0;
+  switchView("view-quiz", "Quiz Generator", document.querySelector('[data-view="view-quiz"]'));
+  document.getElementById("quiz-header").textContent = `${activeQuizTitle} (${activeQuiz.length} Questions)`;
+  renderQuizStep();
+}
+
+function buildLocalDocQuestions(doc, count) {
+  const maxQ = Math.min(100, Math.max(1, count));
+  const rawSentences = doc.content
+    .replace(/\s+/g, " ")
+    .split(/(?<=[.!?])\s+/)
+    .map(s => s.trim())
+    .filter(s => s.length >= 45 && s.length <= 240 && /[a-zA-Z]{4,}/.test(s));
+
+  const pool = rawSentences.length >= 1 ? rawSentences : [
+    `${doc.title} covers structured concepts and technical specifications across its sections.`
+  ];
+
+  const generated = [];
+  for (let i = 0; i < Math.min(maxQ, pool.length); i++) {
+    const targetSentence = pool[i];
+    const words = targetSentence.split(" ").filter(w => w.replace(/[^a-zA-Z]/g, "").length >= 5);
+    const keyword = (words[Math.floor(words.length / 2)] || "Concept").replace(/[^a-zA-Z0-9-]/g, "");
+    const masked = targetSentence.replace(keyword, "________");
+
+    const distractors = [
+      "Unverified External Baseline",
+      "Secondary Residual Index",
+      "Provisional Aggregate Factor",
+      "Non-Parametric Control Metric"
+    ].filter(d => d.toLowerCase() !== keyword.toLowerCase()).slice(0, 3);
+
+    generated.push({
+      question_text: `Based on '${doc.title}', which term accurately completes this statement?\n"${masked}"`,
+      options: shuffleArray([keyword, ...distractors]),
+      correct_answer: keyword,
+      explanation: `In '${doc.title}', the exact statement reads: "${targetSentence}" — making '${keyword}' the accurate term.`
+    });
+  }
+  return generated;
+}
+
+async function launchQuiz(sourceVal, useAi = false) {
+  stopQuizTimer();
+  activeQuizSource = String(sourceVal);
+  const navBtn = document.querySelector('[data-view="view-quiz"]');
+  switchView("view-quiz", "Quiz Generator", navBtn);
+  syncQuizDropdown();
+  if ([...document.getElementById("quiz-module-select").options].some(o => o.value === activeQuizSource)) {
+    document.getElementById("quiz-module-select").value = activeQuizSource;
+  }
+
+  const requestedCount = getSelectedQuestionCount();
+  const body = document.getElementById("quiz-body");
+
+  if (useAi) {
+    body.innerHTML = `<p style="color:var(--primary);font-weight:600;">✦ Generating ${requestedCount} adaptive practice questions...</p>`;
+  }
+
+  if (activeQuizSource === "interview:all") {
+    launchInterviewQuiz("all");
+    return;
+  }
+
+  if (activeQuizSource.startsWith("doc:")) {
+    const docId = parseInt(activeQuizSource.split(":")[1], 10);
+    const doc = uploadedDocs.find(d => d.id === docId) || uploadedDocs[uploadedDocs.length - 1];
+    if (!doc) {
+      body.innerHTML = `<p style="color:var(--red);">No uploaded document found. Upload a file in AI Tutor first.</p>`;
+      return;
+    }
+    activeQuizTitle = `Document Quiz: ${doc.title}`;
+    let questions = await generateFreshQuestions(doc.title, doc.content.slice(0, 12000), requestedCount);
+    if (!questions || questions.length === 0) {
+      questions = buildLocalDocQuestions(doc, requestedCount);
+    }
+    activeQuiz = finalizeQuestionOrder(questions.slice(0, requestedCount));
+  } else {
+    const course = ALL_COURSES.find(x => String(x.id) === activeQuizSource) || ALL_COURSES[0];
+    activeQuizTitle = `${course.title} Role Quiz`;
+    let questions = useAi ? await generateFreshQuestions(course.title, course.summary, requestedCount) : null;
+    if (!questions || questions.length === 0) {
+      questions = getFixedQuestionsForCourse(course, requestedCount);
+    } else {
+      questions = finalizeQuestionOrder(questions.slice(0, requestedCount));
+    }
+    activeQuiz = questions;
+  }
+
+  document.getElementById("quiz-header").textContent = `${activeQuizTitle} (${activeQuiz.length} Questions)`;
+  qIdx = 0;
+  qScore = 0;
+  renderQuizStep();
+}
+
+/* Timed Exam Mode Helpers */
+function stopQuizTimer() {
+  if (quizTimerInterval) {
+    clearInterval(quizTimerInterval);
+    quizTimerInterval = null;
+  }
+  const badge = document.getElementById("quiz-timer-badge");
+  if (badge) badge.style.display = "none";
+}
+
+function startQuizTimer() {
+  stopQuizTimer();
+  const isTimed = document.getElementById("quiz-timed-mode")?.checked;
+  const badge = document.getElementById("quiz-timer-badge");
+  if (!isTimed || !badge) return;
+
+  quizSecondsLeft = 60;
+  badge.style.display = "inline-flex";
+  badge.textContent = `⏱ ${quizSecondsLeft}s`;
+  badge.classList.remove("urgent");
+
+  quizTimerInterval = setInterval(() => {
+    quizSecondsLeft -= 1;
+    badge.textContent = `⏱ ${quizSecondsLeft}s`;
+    if (quizSecondsLeft <= 10) badge.classList.add("urgent");
+    if (quizSecondsLeft <= 0) {
+      stopQuizTimer();
+      const firstUnanswered = document.querySelector(".option-btn:not(:disabled)");
+      if (firstUnanswered) {
+        document.querySelectorAll(".option-btn").forEach(b => (b.disabled = true));
+        document.getElementById("exp-wrap").innerHTML = `
+          <div class="explanation" style="border-left:4px solid var(--amber);">
+            <strong style="color:var(--amber);">⏱ Time Expired!</strong><br/>
+            Correct Answer: <strong>${escapeHtml(activeQuiz[qIdx].correct_answer)}</strong>
+          </div>
+          <button class="btn" style="margin-top:12px;" onclick="qIdx++;renderQuizStep()">Next Question →</button>
+        `;
+      }
+    }
+  }, 1000);
+}
+
+function renderQuizStep() {
+  stopQuizTimer();
+  const body = document.getElementById("quiz-body");
+  if (qIdx >= activeQuiz.length) {
+    const pct = Math.round((qScore / activeQuiz.length) * 100);
+    const earnedXp = qScore * 20;
+    const quizType = activeQuizSource.startsWith("doc:")
+      ? "Document Quiz"
+      : activeQuizSource.startsWith("missed:")
+      ? "Weakness Retest"
+      : activeQuizSource.startsWith("interview")
+      ? "Interview Prep"
+      : "Role / DSA Quiz";
+
+    updateCurrentUser(u => {
+      if (!activeQuizSource.startsWith("doc:") && !activeQuizSource.startsWith("interview") && !activeQuizSource.startsWith("missed:")) {
+        const prev = u.mastery[activeQuizSource] || 0;
+        u.mastery[activeQuizSource] = Math.min(100, Math.max(prev, pct));
+      }
+      u.xp = (u.xp || 0) + earnedXp;
+      u.history.push({
+        date: new Date().toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }),
+        title: activeQuizTitle || "Assessment",
+        type: quizType,
+        score: qScore,
+        total: activeQuiz.length,
+        pct
+      });
+    });
+
+    body.innerHTML = `
+      <h4>Assessment Completed & Saved (+${earnedXp} XP Earned)!</h4>
+      <p style="margin:10px 0;font-size:1.05rem;">You scored <strong>${qScore} / ${activeQuiz.length} (${pct}%)</strong>. View charts & printable report under <strong>Analytics & History</strong>.</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button class="btn" onclick="launchQuiz('${activeQuizSource}', false)">Retake Quiz</button>
+        <button class="btn btn-outline" onclick="launchQuiz('${activeQuizSource}', true)">✦ Generate Fresh Questions</button>
+      </div>
+    `;
+    return;
+  }
+
+  const q = activeQuiz[qIdx];
+  const letters = ["A", "B", "C", "D"];
+  body.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.84rem;color:var(--muted);margin-bottom:8px;">
+      <span>Question ${qIdx + 1} of ${activeQuiz.length} • Score: ${qScore}</span>
+      <button class="btn btn-outline" style="padding:4px 10px;font-size:0.78rem;" onclick="qIdx=activeQuiz.length;renderQuizStep()">Finish & Save Early</button>
+    </div>
+    <h4 style="font-size:1.05rem;line-height:1.45;white-space:pre-line;">${escapeHtml(q.question_text)}</h4>
+    <div id="opt-wrap"></div>
+    <div id="exp-wrap"></div>
+  `;
+  const wrap = document.getElementById("opt-wrap");
+  q.options.forEach((opt, i) => {
+    const b = document.createElement("button");
+    b.className = "option-btn";
+    b.dataset.rawOpt = opt;
+    b.textContent = `${letters[i] || ""}. ${opt}`;
+    b.onclick = () => {
+      stopQuizTimer();
+      document.querySelectorAll(".option-btn").forEach(x => {
+        x.disabled = true;
+        if (x.dataset.rawOpt === q.correct_answer) x.classList.add("correct");
+      });
+
+      const isCorrect = opt === q.correct_answer;
+      let feedbackHTML = "";
+      if (isCorrect) {
+        qScore += 1;
+        // Remove from missedQuestions queue if answered correctly
+        updateCurrentUser(u => {
+          u.missedQuestions = (u.missedQuestions || []).filter(mq => mq.question_text !== q.question_text);
+        });
+        feedbackHTML = `
+          <div class="explanation" style="border-left:4px solid var(--green);">
+            <strong style="color:var(--green);">✓ Correct!</strong><br/>
+            ${escapeHtml(q.explanation || "Your answer matches the verified reference material.")}
+          </div>
+        `;
+      } else {
+        b.classList.add("wrong");
+        // Save to missedQuestions queue for Spaced-Repetition Retest
+        updateCurrentUser(u => {
+          if (!(u.missedQuestions || []).some(mq => mq.question_text === q.question_text)) {
+            u.missedQuestions = [...(u.missedQuestions || []), q];
+          }
+        });
+        feedbackHTML = `
+          <div class="explanation" style="border-left:4px solid var(--red);">
+            <strong style="color:var(--red);">✗ Incorrect — You selected: "${escapeHtml(opt)}"</strong><br/>
+            <div style="margin-top:6px;"><strong style="color:var(--green);">✓ Correct Answer: "${escapeHtml(q.correct_answer)}"</strong></div>
+            <div style="margin-top:6px;"><strong>Why:</strong> ${escapeHtml(q.explanation || `The correct answer is "${q.correct_answer}".`)}</div>
+          </div>
+        `;
+      }
+
+      document.getElementById("exp-wrap").innerHTML = `
+        ${feedbackHTML}
+        <button id="next-q-btn" class="btn" style="margin-top:12px;" onclick="qIdx++;renderQuizStep()">Next Question →</button>
+      `;
+    };
+    wrap.appendChild(b);
   });
+
+  startQuizTimer();
+}
+
+/* Keyboard Shortcuts for Quiz Accessibility (A-D / 1-4 & Enter) */
+document.addEventListener("keydown", (e) => {
+  const quizView = document.getElementById("view-quiz");
+  if (!quizView || !quizView.classList.contains("active")) return;
+  if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
+
+  const key = e.key.toUpperCase();
+  const keyMap = { A: 0, "1": 0, B: 1, "2": 1, C: 2, "3": 2, D: 3, "4": 3 };
+  if (key in keyMap) {
+    const btns = document.querySelectorAll("#opt-wrap .option-btn");
+    const targetBtn = btns[keyMap[key]];
+    if (targetBtn && !targetBtn.disabled) targetBtn.click();
+  } else if (e.key === "Enter") {
+    const nextBtn = document.getElementById("next-q-btn");
+    if (nextBtn) nextBtn.click();
+  }
 });
+
+/* AI Tutor Real PDF/DOCX/TXT Upload & Summarization */
+async function handleDocFileSelected() {
+  const fi = document.getElementById("doc-file");
+  const out = document.getElementById("doc-status");
+  if (!fi.files.length) return;
+
+  const file = fi.files[0];
+  out.textContent = `Extracting text from '${file.name}'...`;
+
+  let content = await extractTextFromFile(file);
+  if (!content) {
+    content = `Document '${file.name}' loaded. Key topics and sections from ${file.name} are ready for summarization and quiz generation.`;
+  }
+
+  const entry = { id: Date.now(), title: file.name, content };
+  uploadedDocs.push(entry);
+  activeDocId = entry.id;
+  syncQuizDropdown();
+
+  out.innerHTML = `✓ Extracted <strong>${content.length.toLocaleString()} characters</strong> from <strong>'${escapeHtml(entry.title)}'</strong>`;
+  document.getElementById("doc-actions").style.display = "flex";
+}
+
+function localSummarizeDoc(doc) {
+  const sentences = doc.content
+    .replace(/\s+/g, " ")
+    .split(/(?<=[.!?])\s+/)
+    .map(s => s.trim())
+    .filter(s => s.length > 40);
+  const top = sentences.slice(0, 5);
+  return `Key Takeaways from '${doc.title}':\n\n` + top.map((s, i) => `${i + 1}. ${s}`).join("\n");
+}
+
+function localAnswerFromDoc(doc, question) {
+  const keywords = question.toLowerCase().replace(/[^a-z0-9\s]/g, "").split(/\s+/).filter(w => w.length > 3);
+  const sentences = doc.content
+    .replace(/\s+/g, " ")
+    .split(/(?<=[.!?])\s+/)
+    .map(s => s.trim())
+    .filter(s => s.length > 25);
+
+  const scored = sentences.map(s => {
+    const low = s.toLowerCase();
+    const hits = keywords.reduce((acc, k) => acc + (low.includes(k) ? 1 : 0), 0);
+    return { s, hits };
+  }).filter(x => x.hits > 0).sort((a, b) => b.hits - a.hits);
+
+  if (scored.length > 0) {
+    return `From '${doc.title}':\n\n• ` + scored.slice(0, 3).map(x => x.s).join("\n• ");
+  }
+  return `I searched '${doc.title}' (${doc.content.length.toLocaleString()} chars). Try asking about a specific term from the document, or generate practice MCQs from it above.`;
+}
+
+async function summarizeUploadedDoc() {
+  const doc = uploadedDocs.find(d => d.id === activeDocId) || uploadedDocs[uploadedDocs.length - 1];
+  if (!doc) { alert("Please choose a document first!"); return; }
+
+  const sumBox = document.getElementById("doc-summary-box");
+  sumBox.style.display = "block";
+  const summaryText = localSummarizeDoc(doc);
+
+  sumBox.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <strong>✦ Summary: ${escapeHtml(doc.title)}</strong>
+      <button class="btn btn-outline" style="padding:4px 10px;font-size:0.78rem;" onclick="launchQuiz('doc:${doc.id}', true)">Create AI Quiz from Doc →</button>
+    </div>
+    <div style="white-space:pre-line;font-size:0.9rem;line-height:1.55;">${escapeHtml(summaryText)}</div>
+  `;
+}
+
+async function sendChat() {
+  const inp = document.getElementById("chat-input");
+  const win = document.getElementById("chat-window");
+  const text = inp.value.trim();
+  if (!text) return;
+
+  win.innerHTML += `<div class="msg user">${escapeHtml(text)}</div>`;
+  inp.value = "";
+  win.scrollTop = win.scrollHeight;
+
+  const activeDoc = uploadedDocs.find(d => d.id === activeDocId) || uploadedDocs[uploadedDocs.length - 1];
+  const q = text.toLowerCase();
+  let reply = "";
+
+  if (activeDoc) {
+    reply = q.includes("summar") ? localSummarizeDoc(activeDoc) : localAnswerFromDoc(activeDoc, text);
+  } else {
+    const u = getCurrentUser();
+    const topCourse = [...ALL_COURSES].sort((a, b) => (b.target - (u.mastery[b.id] || 0)) - (a.target - (u.mastery[a.id] || 0)))[0];
+    reply = `For your role (${u.role}), your highest-priority focus area is ${topCourse.title} (${Math.max(0, topCourse.target - (u.mastery[topCourse.id] || 0))} pt gap). Upload a PDF/DOCX/TXT above to extract & summarize it, or ask about any DSA or domain concept.`;
+  }
+
+  win.innerHTML += `<div class="msg bot" style="white-space:pre-line;">${escapeHtml(reply)}</div>`;
+  win.scrollTop = win.scrollHeight;
+}
+
+function toggleTheme() { document.body.classList.toggle("dark"); }
+function toggleSidebar() {
+  document.getElementById("sidebar").classList.toggle("collapsed");
+  document.getElementById("main-wrap").classList.toggle("expanded");
+}
+
+function saveProfile() {
+  const newName = document.getElementById("set-name").value.trim();
+  const newRole = document.getElementById("set-role").value;
+  const newInterests = document.getElementById("set-interests")?.value.trim();
+
+  updateCurrentUser(u => {
+    if (newName) u.name = newName;
+    if (newRole) u.role = newRole;
+    if (newInterests !== undefined) u.interests = newInterests;
+  });
+  closeProfileModal();
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  const now = new Date();
+  document.getElementById("today-date").textContent = now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  populateProfessionDropdowns();
+  if (currentUserEmail) enterApp();
+});
+
+function renderLearningPath() {
+  const u = getCurrentUser();
+  const box = document.getElementById("path-list");
+  const sub = document.getElementById("path-subtitle");
+  if (!u || !box) return;
+
+  if (sub) {
+    sub.textContent = "Priority order for " + u.role + ". Click any step for Quick Revision & MCQs.";
+  }
+
+  const selectedCourse = ALL_COURSES.find(
+    c => c.title.toLowerCase() === (u.role || "").toLowerCase()
+  );
+
+  const combined = [
+    ...(selectedCourse ? [selectedCourse] : []),
+    ...ALL_COURSES.filter(c => selectedCourse && c.category === selectedCourse.category),
+    ...CORE_CS_COURSES,
+    ...MOSPI_COURSES.slice(0, 3)
+  ];
+
+  const uniqueMap = new Map();
+  combined.forEach(c => uniqueMap.set(c.id, c));
+
+  const ordered = [...uniqueMap.values()].sort((a, b) => {
+    const gapA = Math.max(0, a.target - (u.mastery[a.id] || 0));
+    const gapB = Math.max(0, b.target - (u.mastery[b.id] || 0));
+    return gapB - gapA;
+  });
+
+  box.innerHTML = ordered.map((c, idx) => {
+    const m = u.mastery[c.id] || 0;
+    const gap = Math.max(0, c.target - m);
+    const statusText = gap === 0 ? "Completed" : (m > 35 ? "In progress" : "Not started");
+    const trackLabel = c.igotUrl ? "iGOT Karmayogi Track" : "Core Role & DSA Track";
+
+    return `
+      <div class="lp-row" onclick="openCourseDrawer('${c.id}')">
+        <div class="lp-left">
+          <div class="lp-num">${idx + 1}</div>
+          <div>
+            <div class="lp-title">${escapeHtml(c.title)}</div>
+            <div class="lp-sub">${trackLabel} · ${gap} point gap · ${statusText}</div>
+          </div>
+        </div>
+        <div class="lp-arrow">→</div>
+      </div>
+    `;
+  }).join("");
+}
+
+function openCourseDrawer(courseId) {
+  const c = ALL_COURSES.find(x => x.id === courseId) || ALL_COURSES[0];
+  const u = getCurrentUser();
+  const m = u ? (u.mastery[c.id] || 0) : 35;
+  const notes = c.revisionNotes || [c.summary];
+  const mcqCount = Math.max(3, (c.fixedMcqs || []).length);
+
+  document.getElementById("drawer-title").textContent = c.title;
+  document.getElementById("drawer-banner").className = `drawer-banner ${c.banner}`;
+  document.getElementById("drawer-banner").innerHTML = getCourseSvg(c.banner);
+
+  document.getElementById("drawer-meta").textContent = `${c.provider} · ${c.duration}`;
+  document.getElementById("drawer-pill").textContent =
+    `${c.category} · ${m}% estimated mastery · ${c.target}% role target`;
+
+  const extLink = document.getElementById("drawer-ext-link");
+  if (c.igotUrl) {
+    extLink.style.display = "flex";
+    extLink.href = c.igotUrl;
+    extLink.textContent = "Open course on iGOT ↗";
+  } else {
+    extLink.style.display = "none";
+  }
+
+  document.getElementById("drawer-revision").innerHTML =
+    notes.map(n => `<p>${escapeHtml(n)}</p>`).join("");
+
+  const quizBtn = document.getElementById("drawer-quiz-btn");
+  quizBtn.textContent = `Practice ${mcqCount} MCQs`;
+  quizBtn.onclick = () => {
+    closeCourseDrawer();
+    launchQuiz(c.id, false);
+  };
+
+  document.getElementById("course-drawer").classList.add("open");
+}
