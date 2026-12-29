@@ -3,403 +3,312 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gyana Saarthi | SIH PS-101 AI Learning & Assessment Platform</title>
+  <title>Gyana Saarthi | Personal Learning Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
-  <link rel="stylesheet" href="polish.css" />
 </head>
 <body>
-  <!-- LOGIN / SIGNUP SCREEN WITH PROFESSION DROPDOWN -->
-  <div id="auth-screen" class="auth-screen">
-    <div class="auth-card">
-      <div class="auth-hero">
-        <div>
-          <span style="background:rgba(255,255,255,0.18);padding:4px 10px;border-radius:99px;font-size:0.74rem;font-weight:700;letter-spacing:0.6px;">SIH PS-101 • iGOT KARMAYOGI & TECH EDITION</span>
-          <h1>Gyana Saarthi AI Learning Portal</h1>
-          <p>Select your profession to unlock tailored learning paths, DSA & role mastery quizzes, quick revision notes, and live Gemini 3.5 question generation.</p>
-          <ul class="auth-feature-list">
-            <li>✓ Choose from 36 DSA, Software, AI/Data, Cloud/Security, Product & Statistical roles</li>
-            <li>✓ Priority-ordered Learning Path with Quick Revision & Practice MCQs</li>
-            <li>✓ Strict Role-Readiness validation + Gemini 3.5 dynamic quiz generator</li>
-          </ul>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Primary Navigation">
+      <div class="brand-header">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+            <path d="M6 12v5c3 3 9 3 12 0v-5" />
+          </svg>
         </div>
-        <div style="font-size:0.78rem;opacity:0.8;">SIH PS-101 • AI-Enabled Competency & Assessment Platform</div>
+        <span class="brand-name">Gyana Saarthi</span>
       </div>
 
-      <form class="auth-form-box" onsubmit="handleAuthSubmit(event)">
-        <div class="auth-tabs">
-          <button type="button" id="tab-login" class="auth-tab active" onclick="switchAuthTab('login')">Sign In</button>
-          <button type="button" id="tab-signup" class="auth-tab" onclick="switchAuthTab('signup')">Create Account</button>
+      <div class="nav-group">
+        <div class="nav-label">MAIN MENU</div>
+        <nav class="nav-list">
+          <button class="nav-item active" data-view="dashboard">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" />
+              <rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" />
+            </svg>
+            <span>Dashboard</span>
+          </button>
+
+          <button class="nav-item" data-view="learning-path">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="6" cy="19" r="3" /><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15" /><circle cx="18" cy="5" r="3" />
+            </svg>
+            <span>Learning Path</span>
+          </button>
+
+          <button class="nav-item" data-view="library">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+            </svg>
+            <span>Course Library</span>
+          </button>
+
+          <button class="nav-item" data-view="quiz">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+            </svg>
+            <span>Quiz Generator</span>
+          </button>
+
+          <button class="nav-item" data-view="tutor">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z" />
+            </svg>
+            <span>AI Tutor</span>
+          </button>
+
+          <button class="nav-item" data-view="analytics">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" />
+            </svg>
+            <span>Analytics</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">PERSONAL</div>
+        <nav class="nav-list">
+          <button class="nav-item" data-view="saved">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+            </svg>
+            <span>Saved Courses</span>
+          </button>
+
+          <a class="nav-item" href="https://igotkarmayogi.gov.in/" target="_blank" rel="noopener noreferrer">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6" />
+            </svg>
+            <span>iGOT Portal</span>
+            <svg class="ext-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M7 17L17 7M7 7h10v10" />
+            </svg>
+          </a>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <button class="profile-trigger-card" id="open-profile-modal" type="button">
+          <div class="profile-avatar" id="sidebar-avatar">SS</div>
+          <div class="profile-meta">
+            <div class="profile-name" id="sidebar-user-name">Shobha Singh</div>
+            <div class="profile-role" id="sidebar-user-role">Section Officer</div>
+          </div>
+        </button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <div class="mobile-bar">
+        <button class="icon-btn" id="mobile-menu-btn" aria-label="Open menu">☰</button>
+        <span class="mobile-brand">Gyana Saarthi</span>
+      </div>
+
+      <section class="view-section active" id="view-dashboard">
+        <header class="page-header">
+          <div>
+            <h1 class="greeting-title" id="greeting-heading">Welcome back, Shobha!</h1>
+            <p class="greeting-subtitle">Here's your learning progress and what to focus on next.</p>
+          </div>
+          <button class="btn-primary" id="take-assessment-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+            </svg>
+            <span>Take Assessment</span>
+          </button>
+        </header>
+
+        <div class="kpi-grid" id="kpi-grid"></div>
+
+        <div class="section-block">
+          <div class="section-header">
+            <div class="section-title-row">
+              <svg class="spark-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5B46F6" stroke-width="2">
+                <path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z" />
+              </svg>
+              <h2>AI Recommendations for You</h2>
+            </div>
+            <button class="link-action" data-nav="library">View all →</button>
+          </div>
+          <div class="course-grid" id="recommendations-grid"></div>
         </div>
 
-        <div id="signup-name-wrap" style="display:none;">
-          <input id="auth-name" type="text" placeholder="Full Name (e.g., Shobha Singh)" style="width:100%;" />
+        <div class="surface-card competency-card">
+          <div class="section-header">
+            <h2>Competency Overview</h2>
+            <button class="link-action" data-nav="analytics">Analytics →</button>
+          </div>
+          <div class="competency-list" id="competency-overview-list"></div>
+        </div>
+      </section>
+
+      <section class="view-section" id="view-learning-path">
+        <header class="page-header">
+          <div>
+            <h1 class="greeting-title">Personalized Learning Path</h1>
+            <p class="greeting-subtitle" id="path-subtitle">Ordered by highest competency gap for your designation.</p>
+          </div>
+          <div class="filter-pills" id="track-filter-pills">
+            <button class="pill active" data-filter="all">All Modules</button>
+            <button class="pill" data-filter="oss">Official Statistics & iGOT</button>
+            <button class="pill" data-filter="tech">AI, Data & Technical</button>
+          </div>
+        </header>
+        <div class="path-stack" id="learning-path-list"></div>
+      </section>
+
+      <section class="view-section" id="view-library">
+        <header class="page-header">
+          <div>
+            <h1 class="greeting-title">Course Library</h1>
+            <p class="greeting-subtitle">Curated iGOT Karmayogi and statistical capacity-building modules.</p>
+          </div>
+          <input type="search" id="library-search" class="search-input" placeholder="Search courses or competencies..." />
+        </header>
+        <div class="course-grid" id="library-grid"></div>
+      </section>
+
+      <section class="view-section" id="view-quiz">
+        <header class="page-header">
+          <div>
+            <h1 class="greeting-title">Document-Grounded Quiz Generator</h1>
+            <p class="greeting-subtitle">Generate Bloom-leveled MCQs from training circulars, manuals, or course notes.</p>
+          </div>
+        </header>
+        <div class="surface-card quiz-workspace">
+          <div class="quiz-controls">
+            <div class="form-group">
+              <label for="quiz-module-select">Select Course or Reference Module</label>
+              <select id="quiz-module-select" class="form-control"></select>
+            </div>
+            <div class="form-group">
+              <label for="quiz-source-text">Paste Circular / Manual Excerpt (Optional)</label>
+              <textarea id="quiz-source-text" class="form-control" rows="4" placeholder="Paste statistical manual guidelines, circular clauses, or revision notes here..."></textarea>
+            </div>
+            <button class="btn-primary" id="generate-quiz-btn">Generate Practice MCQs</button>
+          </div>
+          <div id="quiz-stage" class="quiz-stage"></div>
+        </div>
+      </section>
+
+      <section class="view-section" id="view-tutor">
+        <header class="page-header">
+          <div>
+            <h1 class="greeting-title">AI Competency Tutor</h1>
+            <p class="greeting-subtitle">Ask questions about official statistical standards, drafting rules, or skill gaps.</p>
+          </div>
+        </header>
+        <div class="surface-card tutor-card">
+          <div class="chat-feed" id="tutor-feed">
+            <div class="chat-msg bot">Hello! Ask me anything about Noting & Drafting, Responsible Data Management, statistical metadata, or your priority skill gaps.</div>
+          </div>
+          <form class="chat-form" id="tutor-form">
+            <input type="text" id="tutor-input" class="form-control" placeholder="Ask a question..." required />
+            <button type="submit" class="btn-primary">Send</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="view-section" id="view-analytics">
+        <header class="page-header">
+          <div>
+            <h1 class="greeting-title">Competency & Gap Analytics</h1>
+            <p class="greeting-subtitle">Track mastery against role benchmarks across all core domains.</p>
+          </div>
+        </header>
+        <div class="surface-card">
+          <div class="competency-list" id="analytics-full-list"></div>
+        </div>
+      </section>
+
+      <section class="view-section" id="view-saved">
+        <header class="page-header">
+          <div>
+            <h1 class="greeting-title">Saved Courses</h1>
+            <p class="greeting-subtitle">Bookmarked modules ready for quick access.</p>
+          </div>
+        </header>
+        <div class="course-grid" id="saved-grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Centered Learner Profile Modal -->
+  <div class="modal-backdrop" id="profile-modal-backdrop" aria-hidden="true">
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title">
+      <div class="modal-header">
+        <h2 id="profile-modal-title">Learner profile</h2>
+        <button class="modal-close-btn" id="close-profile-modal" aria-label="Close modal">✕</button>
+      </div>
+
+      <form id="learner-profile-form" class="modal-body">
+        <div class="form-group">
+          <label for="profile-display-name">Display name</label>
+          <input type="text" id="profile-display-name" class="form-control" required />
         </div>
 
-        <label style="font-size:0.78rem;font-weight:600;color:var(--muted);margin-bottom:-6px;">Select Your Profession / Target Role</label>
-        <select id="auth-role" style="width:100%;"></select>
+        <div class="form-group">
+          <label for="profile-role-select">Role</label>
+          <select id="profile-role-select" class="form-control">
+            <option value="Section Officer">Section Officer</option>
+            <option value="Statistical Officer">Statistical Officer</option>
+            <option value="Data Analyst">Data Analyst</option>
+            <option value="Citizen Service Officer">Citizen Service Officer</option>
+          </select>
+        </div>
 
-        <input id="auth-interests" type="text" placeholder="Interests (e.g., DSA, Generative AI, Full-Stack)" />
-        <input id="auth-email" type="email" placeholder="Official or Personal Email" required />
-        <input id="auth-pass" type="password" placeholder="Password" required />
+        <p class="modal-hint">Changing your role updates the target scores. Progress stays in this browser.</p>
 
-        <div id="auth-error" style="color:var(--red);font-size:0.82rem;min-height:16px;"></div>
-
-        <button id="auth-submit-btn" type="submit" class="btn btn-full">Sign In to Dashboard →</button>
-        <button type="button" class="btn btn-outline btn-full" onclick="demoLogin()">Quick Demo Login</button>
+        <div class="modal-actions">
+          <button type="submit" class="btn-primary btn-full">Save profile</button>
+          <button type="button" class="btn-outline btn-full" id="reset-sample-btn">Start fresh without sample data</button>
+        </div>
       </form>
     </div>
   </div>
 
-  <!-- MAIN AUTHENTICATED APP SHELL -->
-  <div id="app-shell" class="app-shell">
-    <aside id="sidebar" class="sidebar">
-      <div class="brand">
-        <div class="brand-logo">GS</div>
-        <div>
-          <h1>Gyana Saarthi</h1>
-          <small>SIH PS-101 AI Portal</small>
+  <!-- Course Quick-Revision Modal -->
+  <div class="modal-backdrop" id="course-modal-backdrop" aria-hidden="true">
+    <div class="modal-dialog course-modal" role="dialog" aria-modal="true">
+      <div id="course-modal-banner"></div>
+      <div class="modal-body">
+        <div class="modal-header">
+          <h2 id="course-modal-title">Course Title</h2>
+          <button class="modal-close-btn" id="close-course-modal" aria-label="Close">✕</button>
+        </div>
+        <p class="modal-hint" id="course-modal-meta"></p>
+        <div class="revision-box" id="course-modal-notes"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn-primary btn-full" id="course-start-quiz-btn">Practice MCQs</button>
+          <a href="https://igotkarmayogi.gov.in/" target="_blank" rel="noopener noreferrer" class="btn-outline btn-full" id="course-igot-link">Open on iGOT Karmayogi ↗</a>
         </div>
       </div>
-
-      <div class="menu-section">Main Menu</div>
-      <button class="nav-btn active" data-view="view-dashboard" onclick="switchView('view-dashboard', 'Dashboard', this)"><span>Dashboard</span></button>
-      <button class="nav-btn" data-view="view-role" onclick="switchView('view-role', 'Role Readiness', this)"><span>Role Readiness</span></button>
-      <button class="nav-btn" data-view="view-path" onclick="switchView('view-path', 'Learning Path', this)"><span>Learning Path</span></button>
-      <button class="nav-btn" data-view="view-library" onclick="switchView('view-library', 'Course Library', this)"><span>Course Library</span></button>
-      <button class="nav-btn" data-view="view-quiz" onclick="switchView('view-quiz', 'Quiz Generator', this)"><span>Quiz Generator</span></button>
-      <button class="nav-btn" data-view="view-interview" onclick="switchView('view-interview', 'Domain & DSA Prep', this)"><span>Interview & DSA</span></button>
-      <button class="nav-btn" data-view="view-chat" onclick="switchView('view-chat', 'AI Tutor', this)"><span>AI Tutor</span></button>
-      <button class="nav-btn" data-view="view-analytics" onclick="switchView('view-analytics', 'Analytics & History', this)"><span>Analytics & History</span></button>
-
-      <div class="menu-section">Personal</div>
-      <button class="nav-btn" data-view="view-saved" onclick="switchView('view-saved', 'Saved Courses', this)">
-        <span>Saved Courses</span>
-        <span id="saved-count-badge" class="nav-badge">36</span>
-      </button>
-      <a class="nav-btn" href="https://igotkarmayogi.gov.in/" target="_blank" rel="noopener" style="text-decoration:none;">
-        <span>iGOT Portal</span><span>↗</span>
-      </a>
-      <button class="nav-btn" data-view="view-settings" onclick="switchView('view-settings', 'Profile & API Settings', this)"><span>Profile & API</span></button>
-
-      <div class="profile-footer">
-        <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-          <div id="sidebar-avatar" class="avatar">SS</div>
-          <div style="min-width:0;">
-            <div id="sidebar-name" style="font-size:0.84rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Shobha Singh</div>
-            <div id="sidebar-role" style="font-size:0.72rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">AI / ML Engineer</div>
-          </div>
-        </div>
-        <button class="icon-btn" onclick="logoutUser()" title="Sign Out" style="padding:5px 8px;font-size:0.75rem;">Exit</button>
-      </div>
-    </aside>
-
-    <div id="main-wrap" class="main">
-      <header class="topbar">
-        <div class="topbar-left">
-          <button class="icon-btn" onclick="toggleSidebar()">☰</button>
-          <strong id="page-title" style="font-size:1.05rem;">Dashboard</strong>
-        </div>
-        <div class="topbar-right">
-          <span id="backend-pill" class="status-pill">● Checking...</span>
-          <span id="today-date">Monday, 28 December 2026</span>
-          <button class="icon-btn" onclick="toggleTheme()" title="Switch Light / Dark Theme">◐ Theme</button>
-          <div id="top-avatar" class="avatar" style="width:32px;height:32px;font-size:0.78rem;">SS</div>
-        </div>
-      </header>
-
-      <main class="content">
-        <!-- DASHBOARD -->
-        <section id="view-dashboard" class="view active">
-          <div class="hero-row">
-            <div>
-              <h2 id="welcome-title">Welcome back, Shobha!</h2>
-              <p id="welcome-sub">Personalized recommendations based on your profession, interests, and skill gaps.</p>
-            </div>
-            <div style="display:flex;gap:10px;flex-wrap:wrap;">
-              <button class="btn btn-outline" onclick="switchView('view-path', 'Learning Path', document.querySelector('[data-view=view-path]'))">⇄ View Learning Path</button>
-              <button class="btn" onclick="launchQuiz('cs-dsa', false)">☑ Practice DSA & Role Quiz</button>
-            </div>
-          </div>
-
-          <div class="kpi-grid">
-            <div class="kpi-card">
-              <div class="kpi-top"><span class="kpi-icon" style="background:var(--green-soft);color:var(--green);">✓</span> Completed Tracks</div>
-              <div class="kpi-bottom">
-                <div><div id="kpi-completed" class="kpi-num">0</div><div id="kpi-completed-sub" class="kpi-sub">of 36 tracks</div></div>
-                <svg width="70" height="28" viewBox="0 0 70 28"><path d="M2 24 Q18 12, 34 18 T68 4" fill="none" stroke="#10b981" stroke-width="2.5"/></svg>
-              </div>
-            </div>
-            <div class="kpi-card">
-              <div class="kpi-top"><span class="kpi-icon" style="background:#dbeafe;color:#2563eb;">◷</span> In Progress</div>
-              <div class="kpi-bottom">
-                <div><div id="kpi-progress" class="kpi-num">36</div><div id="kpi-progress-sub" class="kpi-sub">Active tracks</div></div>
-                <svg width="70" height="28" viewBox="0 0 70 28"><path d="M2 20 Q20 10, 38 16 T68 8" fill="none" stroke="#3b82f6" stroke-width="2.5"/></svg>
-              </div>
-            </div>
-            <div class="kpi-card">
-              <div class="kpi-top"><span class="kpi-icon" style="background:var(--amber-soft);color:var(--amber);">◎</span> Skill Gaps</div>
-              <div class="kpi-bottom">
-                <div><div id="kpi-gaps" class="kpi-num">36</div><div id="kpi-gaps-sub" class="kpi-sub">Below target</div></div>
-                <svg width="70" height="28" viewBox="0 0 70 28"><path d="M2 22 Q22 8, 40 15 T68 6" fill="none" stroke="#f59e0b" stroke-width="2.5"/></svg>
-              </div>
-            </div>
-            <div class="kpi-card">
-              <div class="kpi-top"><span class="kpi-icon" style="background:var(--primary-soft);color:var(--primary);">▤</span> Avg. Mastery</div>
-              <div class="kpi-bottom">
-                <div><div id="kpi-mastery" class="kpi-num">48%</div><div id="kpi-mastery-sub" class="kpi-sub">Across all domains</div></div>
-                <svg width="70" height="28" viewBox="0 0 70 28"><path d="M2 24 Q24 14, 42 18 T68 5" fill="none" stroke="#5b46f6" stroke-width="2.5"/></svg>
-              </div>
-            </div>
-          </div>
-
-          <div class="sec-head">
-            <h3>✦ Recommended For Your Profession, DSA & Interests</h3>
-            <button class="link-btn" onclick="switchView('view-library', 'Course Library', document.querySelector('[data-view=view-library]'))">View all 36 tracks →</button>
-          </div>
-          <div id="rec-grid" class="card-grid"></div>
-
-          <div class="panel">
-            <div class="sec-head" style="margin-bottom:4px;">
-              <h3>Competency Overview</h3>
-              <button class="link-btn" onclick="switchView('view-analytics', 'Analytics & History', document.querySelector('[data-view=view-analytics]'))">Full Analytics →</button>
-            </div>
-            <div id="comp-grid" class="comp-grid"></div>
-          </div>
-        </section>
-
-        <!-- ROLE-BASED CRITERIA READINESS -->
-        <section id="view-role" class="view">
-          <div class="hero-row">
-            <div>
-              <h2>Role-Based Criteria & Readiness Evaluator</h2>
-              <p>Upload a valid Role Criteria / Job Description file (PDF/DOCX/TXT) or paste role requirements to see what you need to learn and calculate your readiness rating.</p>
-            </div>
-          </div>
-          <div class="panel">
-            <div class="controls">
-              <input id="role-file" type="file" accept=".pdf,.docx,.txt" />
-              <button class="btn btn-outline" onclick="clearRoleCriteria()">Clear File / Reset</button>
-            </div>
-            <textarea id="role-text" placeholder="Paste role criteria or job requirements here (e.g., 'Software Engineer (SDE): Requires 85% proficiency in Data Structures & Algorithms (DSA), System Design, Backend APIs, and Docker')..."></textarea>
-            <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;">
-              <button class="btn" onclick="analyzeRoleCriteria()">Analyze Role Criteria & Calculate Rating</button>
-            </div>
-          </div>
-          <div id="role-result-box" style="display:none;"></div>
-        </section>
-
-        <!-- LEARNING PATH (PRIORITY-ORDERED LIST -> OPENS QUICK REVISION DRAWER) -->
-        <section id="view-path" class="view">
-          <div class="hero-row">
-            <div>
-              <h2>Learning Path</h2>
-              <p id="path-subtitle">Priority order for your selected profession. Select a step to inspect Quick Revision & practice MCQs.</p>
-            </div>
-          </div>
-          <div id="path-list"></div>
-        </section>
-
-        <!-- COURSE LIBRARY -->
-        <section id="view-library" class="view">
-          <div class="hero-row"><div><h2>All Role Quizzes, DSA & Course Library</h2><p>Explore DSA & Core CS, all 29 Tech/Product roles, and 5 Official Statistical modules.</p></div></div>
-          <div class="controls">
-            <input id="lib-search" type="text" placeholder="Search DSA, roles, skills, or topics..." oninput="renderLibrary()" style="min-width:260px;" />
-            <select id="lib-cat" onchange="renderLibrary()">
-              <option value="all">All Categories (36)</option>
-              <option value="Computer Science & DSA">Computer Science & DSA (2)</option>
-              <option value="Software & Web Development">Software & Web Development (8)</option>
-              <option value="AI & Data">AI & Data (7)</option>
-              <option value="Cloud, Infrastructure & Security">Cloud, Infrastructure & Security (8)</option>
-              <option value="Testing, Product & Design">Testing, Product & Design (6)</option>
-              <option value="Official Statistics">Official Statistics / MoSPI (5)</option>
-            </select>
-          </div>
-          <div id="library-grid" class="card-grid"></div>
-        </section>
-
-        <!-- QUIZ GENERATOR (FIXED CURATED + GEMINI 3.5 FRESH GENERATION) -->
-        <section id="view-quiz" class="view">
-          <div class="hero-row">
-            <div>
-              <h2>Adaptive Quiz Generator (1 – 100 Questions)</h2>
-              <p>Practice curated fixed questions with randomized A/B/C/D options, or generate fresh up-to-date questions via Gemini 3.5.</p>
-            </div>
-          </div>
-          <div class="controls">
-            <select id="quiz-module-select"></select>
-            <select id="quiz-count" onchange="document.getElementById('quiz-custom-count').value=''">
-              <option value="3">3 Questions</option>
-              <option value="5" selected>5 Questions</option>
-              <option value="10">10 Questions</option>
-              <option value="15">15 Questions</option>
-              <option value="25">25 Questions</option>
-              <option value="50">50 Questions</option>
-              <option value="75">75 Questions</option>
-              <option value="100">100 Questions</option>
-            </select>
-            <input id="quiz-custom-count" type="number" min="1" max="100" placeholder="Custom # (1-100)" style="width:155px;" />
-            <button class="btn" onclick="launchQuiz(document.getElementById('quiz-module-select').value, false)">Load Curated Quiz</button>
-            <button class="btn btn-outline" onclick="launchQuiz(document.getElementById('quiz-module-select').value, true)">✦ Generate via Gemini 3.5</button>
-          </div>
-          <div class="panel">
-            <h3 id="quiz-header" style="margin-bottom:12px;">Choose a role, DSA track, document, or module and select your question count</h3>
-            <div id="quiz-body"></div>
-          </div>
-        </section>
-
-        <!-- DOMAIN & DSA INTERVIEW PRACTICE -->
-        <section id="view-interview" class="view">
-          <div class="hero-row">
-            <div>
-              <h2>Domain & DSA Interview Preparation</h2>
-              <p>Practice high-yield Data Structures, Algorithms, System Design, and domain interview questions.</p>
-            </div>
-            <button class="btn" onclick="launchInterviewQuiz('all')">☑ Start Interview Quiz</button>
-          </div>
-          <div class="controls">
-            <select id="interview-domain" onchange="renderInterviewBank()">
-              <option value="all">All Domains & DSA</option>
-              <option value="Computer Science & DSA">Computer Science & DSA</option>
-              <option value="Software & Web Development">Software & Web Development</option>
-              <option value="AI & Data">AI & Data</option>
-              <option value="Cloud, Infrastructure & Security">Cloud, Infrastructure & Security</option>
-              <option value="Testing, Product & Design">Testing, Product & Design</option>
-              <option value="Official Statistics (MoSPI / ISS)">Official Statistics (MoSPI / ISS)</option>
-            </select>
-          </div>
-          <div id="interview-list"></div>
-        </section>
-
-        <!-- AI TUTOR (DIRECT FILE PICK -> IMMEDIATELY SHOWS THE 2 OPTIONS) -->
-        <section id="view-chat" class="view">
-          <div class="hero-row"><div><h2>Gyana Saarthi AI Tutor</h2><p>Choose a document to immediately summarize it, generate a Gemini quiz from it, or ask questions in chat.</p></div></div>
-          <div class="panel" style="margin-bottom:16px;">
-            <div class="controls" style="margin-bottom:8px;">
-              <input id="doc-file" type="file" accept=".pdf,.docx,.pptx,.txt,.md" onchange="handleDocFileSelected()" />
-            </div>
-            <div id="doc-status" style="font-size:0.84rem;color:var(--muted);"></div>
-
-            <div id="doc-actions" style="display:none;flex-wrap:wrap;gap:10px;margin-top:12px;">
-              <button class="btn" onclick="summarizeUploadedDoc()">✦ Summarize Document</button>
-              <button class="btn btn-outline" onclick="launchQuiz('doc:' + activeDocId, true)">☑ Create Gemini Quiz on Doc</button>
-            </div>
-
-            <div id="doc-summary-box" class="explanation" style="display:none;margin-top:14px;"></div>
-          </div>
-
-          <div id="chat-window" class="chat-window">
-            <div class="msg bot">Namaste! Choose a PDF/DOCX/TXT above to immediately summarize or quiz it, or ask me anything across DSA, Software Engineering, AI & Data, Cloud/Security, Product, or MoSPI Official Statistics.</div>
-          </div>
-          <div class="controls" style="margin-top:12px;">
-            <input id="chat-input" type="text" placeholder="Ask a question about your document, DSA, or any domain..." style="flex:1;" onkeydown="if(event.key==='Enter')sendChat()" />
-            <button class="btn" onclick="sendChat()">Send</button>
-          </div>
-        </section>
-
-        <!-- ANALYTICS & ATTEMPTED QUIZZES HISTORY -->
-        <section id="view-analytics" class="view">
-          <div class="hero-row"><div><h2>Skill Gap Analytics & Quiz History</h2><p>Your saved competency ratings across all 36 tracks and complete log of attempted quizzes.</p></div></div>
-          <div class="panel">
-            <h3 style="margin-bottom:6px;">Saved Quiz Attempt History</h3>
-            <div style="overflow-x:auto;">
-              <table class="history-table">
-                <thead>
-                  <tr>
-                    <th>Assessment / Role / Document</th>
-                    <th>Category</th>
-                    <th>Score</th>
-                    <th>Percentage</th>
-                    <th>Date & Time</th>
-                  </tr>
-                </thead>
-                <tbody id="history-tbody"></tbody>
-              </table>
-            </div>
-          </div>
-          <div class="panel">
-            <h3 style="margin-bottom:6px;">All Competency Target Progress</h3>
-            <div id="analytics-comp-grid" class="comp-grid"></div>
-          </div>
-        </section>
-
-        <!-- SAVED COURSES -->
-        <section id="view-saved" class="view">
-          <div class="hero-row">
-            <div>
-              <h2>Saved Courses, DSA & Role Tracks</h2>
-              <p>All DSA tracks, 29 industry roles, and 5 statistical modules saved to your learning library.</p>
-            </div>
-          </div>
-          <div class="controls">
-            <select id="saved-cat" onchange="renderSaved()">
-              <option value="all">All Saved Tracks (36)</option>
-              <option value="Computer Science & DSA">Computer Science & DSA</option>
-              <option value="Software & Web Development">Software & Web Development</option>
-              <option value="AI & Data">AI & Data</option>
-              <option value="Cloud, Infrastructure & Security">Cloud, Infrastructure & Security</option>
-              <option value="Testing, Product & Design">Testing, Product & Design</option>
-              <option value="Official Statistics">Official Statistics (MoSPI)</option>
-            </select>
-          </div>
-          <div id="saved-grid" class="card-grid"></div>
-        </section>
-
-        <!-- SETTINGS -->
-        <section id="view-settings" class="view">
-          <div class="hero-row"><div><h2>Learner Profile, Profession & Gemini 3.5 Settings</h2><p>Choose your profession from the dropdown and configure Gemini 3.5 for live question generation.</p></div></div>
-          <div class="panel" style="max-width:560px;display:flex;flex-direction:column;gap:12px;">
-            <label style="font-size:0.84rem;color:var(--muted);">Full Name</label>
-            <input id="set-name" type="text" />
-
-            <label style="font-size:0.84rem;color:var(--muted);">Profession / Target Role (Dropdown)</label>
-            <select id="set-role"></select>
-
-            <label style="font-size:0.84rem;color:var(--muted);">Interests (Comma-separated domains/skills)</label>
-            <input id="set-interests" type="text" />
-
-            <label style="font-size:0.84rem;color:var(--muted);">Gemini Model Version (for Fresh Quiz Generation)</label>
-            <select id="set-gemini-model">
-              <option value="gemini-3.5-flash">gemini-3.5-flash (Recommended)</option>
-              <option value="gemini-3.5-pro">gemini-3.5-pro</option>
-              <option value="gemini-2.5-flash">gemini-2.5-flash</option>
-            </select>
-
-            <label style="font-size:0.84rem;color:var(--muted);">Gemini API Key (Optional for Direct Browser Generation without Backend)</label>
-            <input id="set-gemini-key" type="password" placeholder="AIzaSy..." />
-
-            <label style="font-size:0.84rem;color:var(--muted);">FastAPI Backend URL</label>
-            <input id="set-api" type="text" />
-
-            <button class="btn" onclick="saveProfile()">Save Settings & Update Learning Path</button>
-          </div>
-        </section>
-      </main>
     </div>
   </div>
 
-  <!-- COURSE DETAIL & QUICK REVISION MODAL DRAWER -->
-  <div id="course-drawer" class="drawer-backdrop" onclick="closeCourseDrawer(event)">
-    <div class="drawer-card" onclick="event.stopPropagation()">
-      <div class="drawer-head">
-        <h3 id="drawer-title">Data Structures & Algorithms (DSA)</h3>
-        <button class="drawer-close" onclick="closeCourseDrawer()">✕</button>
+  <!-- Hidden Runtime Endpoint Modal (Ctrl + Shift + D) -->
+  <div class="modal-backdrop" id="dev-modal-backdrop" aria-hidden="true">
+    <div class="modal-dialog" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h2>Runtime Endpoint Override</h2>
+        <button class="modal-close-btn" id="close-dev-modal" aria-label="Close">✕</button>
       </div>
-      <div id="drawer-banner" class="drawer-banner banner-5"></div>
-      <div id="drawer-meta" style="font-size:0.88rem;font-weight:700;color:var(--text);"></div>
-      <div id="drawer-pill" class="drawer-pill"></div>
-
-      <a id="drawer-ext-link" class="btn btn-full" href="https://igotkarmayogi.gov.in/" target="_blank" rel="noopener" style="display:none;text-decoration:none;margin-bottom:8px;">Open course on iGOT ↗</a>
-      <p style="font-size:0.76rem;color:var(--muted);margin-bottom:16px;">Course mastery updates automatically on this device when you complete quizzes.</p>
-
-      <h4 style="font-size:1.05rem;font-weight:700;">Quick revision</h4>
-      <div id="drawer-revision" class="revision-list"></div>
-
-      <button id="drawer-quiz-btn" class="btn btn-full">Practice MCQs</button>
+      <div class="modal-body">
+        <p class="modal-hint">Configure an optional backend endpoint via environment config or local override.</p>
+        <div class="form-group">
+          <label for="dev-api-url">Backend Endpoint URL</label>
+          <input type="url" id="dev-api-url" class="form-control" placeholder="http://localhost:8000" />
+        </div>
+        <button type="button" class="btn-primary btn-full" id="save-dev-config">Save Override</button>
+      </div>
     </div>
   </div>
 
   <script src="app.js"></script>
-  <script src="ui-enhancements.js" defer></script>
 </body>
 </html>
-
